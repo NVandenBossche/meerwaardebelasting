@@ -19,9 +19,10 @@ def bux_csv(trades, tob="0.0012") -> bytes:
                      "Transaction Type": "Sepa Deposit", "Transfer Type": "CASH_CREDIT",
                      "Transaction Amount": "1000.0", "Transaction Currency": "EUR"})
     for number, (day, side, isin, name, quantity, price, *order) in enumerate(trades):
+        moment = day if " " in day else f"{day} 10:00:00.000000"
         amount = float(quantity) * float(price)
         cash = -amount if side == "BUY" else amount
-        base = {"Transaction Time (CET)": f"{day} 10:00:00.000000", "Transaction Currency": "EUR",
+        base = {"Transaction Time (CET)": moment, "Transaction Currency": "EUR",
                 "Asset Id": isin, "Asset Name": name}
         trade = {"Transaction Category": "trades", "Asset Quantity": quantity, "Asset Price": price,
                  "Transaction Description": f"Order Partial Id: {order[0] if order else f'order-{number} - 1'}",
@@ -56,8 +57,8 @@ def degiro_pdf(trades) -> bytes:
     for x, title in zip(columns, ["Datum", "Tijd", "Product", "ISIN", "Beurs", "Plaats", "Aantal", "Koers",
                                   "Lokale waarde", "Waarde EUR", "Wisselkoers", "Kosten", "Totaal EUR"]):
         _text(canvas, height, x, 90, title)
-    for day, name, isin, quantity, price in trades:
-        cells = [day, "12:55", name, isin, "XET", "XETA", quantity, f"{price} EUR", "1,00 EUR", "1,00",
+    for day, name, isin, quantity, price, *time in trades:
+        cells = [day, *(time or ["12:55"]), name, isin, "XET", "XETA", quantity, f"{price} EUR", "1,00 EUR", "1,00",
                  "0,0000", "-3,00", "1,00"]
         for x, cell in zip(columns, cells):
             _text(canvas, height, x, top, cell)

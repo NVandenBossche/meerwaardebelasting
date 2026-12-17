@@ -97,3 +97,10 @@ def test_dividends_and_cash_are_ignored():
 def test_portfolio_report_is_politely_refused():
     with pytest.raises(NotNeeded, match="Transactie- en saldorapport"):
         read_file("portefeuille.pdf", saxo_portfolio_pdf())
+
+
+def test_trades_are_returned_oldest_first():
+    # het rapport begint met de nieuwste verrichting en toont geen uur
+    account = read([WORLD], [buy("Voorbeeld Wereld\nUCITS ETF", "10", "12,000", "-120,00"),
+                             buy("Voorbeeld Wereld\nUCITS ETF", "10", "11,000", "-110,00")])
+    assert [t.price for t in account.trades] == [11, 12]

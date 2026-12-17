@@ -10,7 +10,7 @@ from .base import Upload, number, suggested_holdings
 
 AMOUNT = r"-?[\d.]+(?:,\d+)?"
 ROW = re.compile(
-    rf"^(?P<date>\d\d-\d\d-\d{{4}}) \d\d:\d\d (?P<name>.+?) (?P<isin>[A-Z]{{2}}[A-Z0-9]{{9}}\d) "
+    rf"^(?P<moment>\d\d-\d\d-\d{{4}} \d\d:\d\d) (?P<name>.+?) (?P<isin>[A-Z]{{2}}[A-Z0-9]{{9}}\d) "
     rf"(?P<exchange>\S+) \S+ (?P<quantity>{AMOUNT}) (?P<price>{AMOUNT}) (?P<currency>[A-Z]{{3}}) "
     rf"{AMOUNT} [A-Z]{{3}} (?P<euro>{AMOUNT}) ")
 
@@ -34,8 +34,10 @@ def read(upload: Upload) -> list[Account]:
             price = abs(number(row["euro"]) / quantity)
         account.instruments.setdefault(key, Instrument(
             key=key, isin=key, name=row["name"], symbol=row["exchange"]))
+        moment = datetime.strptime(row["moment"], "%d-%m-%Y %H:%M")
         account.trades.append(Trade(
-            instrument=key, date=datetime.strptime(row["date"], "%d-%m-%Y").date(),
+            instrument=key, date=moment.date(), at=moment.time(),
             quantity=quantity, price=price))
+    account.trades.reverse()  # het overzicht begint met de nieuwste verrichting; het uur toont geen seconden
     account.holdings = suggested_holdings(account.trades)
     return [account]

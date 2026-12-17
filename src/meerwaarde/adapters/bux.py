@@ -2,7 +2,7 @@
 import csv
 import io
 from collections import defaultdict
-from datetime import date
+from datetime import datetime
 from decimal import Decimal
 
 from ..models import Account, Instrument, Trade
@@ -30,16 +30,18 @@ def read(upload: Upload) -> list[Account]:
             account.instruments.setdefault(key, Instrument(key=key, isin=key, name=row["Asset Name"]))
             # "Order Partial Id: <order> - 2": deeluitvoeringen van één order zijn samen één verrichting
             order = row["Transaction Description"].rpartition(" - ")[0] or f"rij {len(orders)}"
-            fill = orders.setdefault((order, key, side), [
-                date.fromisoformat(row["Transaction Time (CET)"][:10]), Decimal(0), Decimal(0)])
+            moment = datetime.fromisoformat(row["Transaction Time (CET)"])
+            fill = orders.setdefault((order, key, side), [moment, Decimal(0), Decimal(0)])
+            fill[0] = min(fill[0], moment)
             fill[1] += quantity
             fill[2] += amount
             traded[key] += amount
         elif key and row["Transaction Category"] not in KNOWN:
             account.warnings.append(
                 f"Onbekende verrichting '{row['Transaction Type']}' voor {row['Asset Name']}: kijk die zelf na.")
-    account.trades = [Trade(instrument=key, date=day, quantity=side * quantity, price=amount / quantity)
-                      for (_, key, side), (day, quantity, amount) in orders.items()]
+    account.trades = [Trade(instrument=key, date=moment.date(), at=moment.time(), quantity=side * quantity,
+                            price=amount / quantity)
+                      for (_, key, side), (moment, quantity, amount) in orders.items()]
     for key, instrument in account.instruments.items():
         instrument.tob = nearest_tob(taxed[key], traded[key])
     account.holdings = suggested_holdings(account.trades)

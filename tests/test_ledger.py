@@ -1,5 +1,5 @@
 """Rekenvoorbeelden uit circulaire 2026/C/74, letterlijk overgenomen (rn. = randnummer)."""
-from datetime import date
+from datetime import date, time
 from decimal import Decimal as D
 
 import pytest
@@ -88,3 +88,11 @@ def test_split_converts_older_trades_to_todays_units():
     result = gains(account(trades, 110), ref=10, splits=[Split(date=date(2026, 2, 23), ratio=D(25))])
     assert result.opening[KEY] == 50
     assert [(lot.quantity, lot.cost) for lot in result.lots[KEY]] == [(50, 10), (50, 10), (10, 11)]
+
+
+def test_trades_on_one_day_follow_the_clock_and_not_the_order_in_the_file():
+    # 9 u.: 10 aan 100; 10 u.: 10 aan 200; 11 u.: 10 verkocht aan 150. Het bestand begint met de nieuwste.
+    acc = account([], 10)
+    acc.trades = [Trade(instrument=KEY, date=date(2026, 5, 11), at=time(hour), quantity=D(q), price=D(p))
+                  for hour, q, p in [(11, -10, 150), (10, 10, 200), (9, 10, 100)]]
+    assert [s.gain for s in gains(acc).sales] == [500]

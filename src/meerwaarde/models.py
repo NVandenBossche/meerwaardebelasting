@@ -3,7 +3,7 @@
 Alle prijzen staan in euro, omgerekend tegen de koers van de dag van de verrichting
 (circulaire 2026/C/74, rn. 129).
 """
-from datetime import date
+from datetime import date, time
 from decimal import Decimal
 from enum import StrEnum
 
@@ -30,6 +30,7 @@ class Trade(BaseModel):
     date: date
     quantity: Decimal  # positief = aankoop, negatief = verkoop
     price: Decimal  # euro per stuk, zonder kosten en taksen
+    at: time | None = None  # uur, als het platform dat toont
     note: str = ""
 
 

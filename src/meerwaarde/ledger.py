@@ -1,6 +1,6 @@
 """Van transacties naar gerealiseerde meerwaarden en resterende loten, met FIFO per rekening."""
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, time
 from decimal import Decimal
 
 from .models import Account, Split, Trade
@@ -87,7 +87,7 @@ def replay(account: Account, references: dict[str, Reference]) -> Ledger:
         trades = sorted(
             (_in_todays_units(t, reference.splits)
              for t in account.trades if t.instrument == key and t.date > PHOTO_DATE),
-            key=lambda t: (t.date, t.quantity < 0),
+            key=lambda t: (t.date, t.at or time.min, t.quantity < 0),  # zonder uur: aankopen eerst
         )
         start = account.holdings.get(key, Decimal(0)) - sum((t.quantity for t in trades), Decimal(0))
         if abs(start) <= DUST:

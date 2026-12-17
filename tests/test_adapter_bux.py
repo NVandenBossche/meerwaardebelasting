@@ -1,5 +1,5 @@
 """BUX. Alle gegevens zijn verzonnen."""
-from datetime import date
+from datetime import date, time
 from decimal import Decimal as D
 
 import pytest
@@ -43,3 +43,10 @@ def test_bux_partial_fills_of_one_order_are_one_trade():
         ("2026-05-11", "SELL", "IE00TEST0001", "Testfonds Wereld", "1", "120", "order-b - 1"),
     ]))
     assert [(t.quantity, t.price) for t in account.trades] == [(-4, 123), (-1, 120)]
+
+
+def test_bux_keeps_the_time_of_the_first_fill():
+    [account] = read_file("bux.csv", bux_csv([
+        ("2026-05-11 15:30:02.500000", "BUY", "IE00TEST0001", "Testfonds Wereld", "1", "120", "order-a - 2"),
+        ("2026-05-11 15:30:01.000000", "BUY", "IE00TEST0001", "Testfonds Wereld", "1", "120", "order-a - 1")]))
+    assert [t.at for t in account.trades] == [time(15, 30, 1)]

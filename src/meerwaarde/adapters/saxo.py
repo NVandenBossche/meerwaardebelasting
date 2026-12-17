@@ -111,6 +111,7 @@ def _account(account_id, label, branch, positions, transactions) -> Account:
         elif not any(word in kind.lower() for word in IGNORED):
             _warn(account, f"{name}: onbekende verrichting '{kind}' op {day:%d/%m/%Y}. Kijk die zelf na.")
 
+    account.trades.reverse()  # het rapport begint met de nieuwste verrichting en toont geen uur
     for key, day, proceeds in expired:
         quantity = sum((t.quantity for t in account.trades if t.instrument == key), Decimal(0))
         if quantity > 0:
