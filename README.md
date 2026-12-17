@@ -169,3 +169,7 @@ uv run pytest
 ```
 
 Commits volgen [Arlo's Commit Notation](https://github.com/RefactoringCombos/ArlosCommitNotation), met één functie of fix per commit.
+
+## Licentie
+
+[MIT](LICENSE): je mag de code vrij gebruiken, aanpassen en verspreiden, zonder garantie.

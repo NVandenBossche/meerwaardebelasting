@@ -3,6 +3,8 @@ name = "meerwaardebelasting"
 version = "0.1.0"
 description = "Benut de vrijstelling van de Belgische meerwaardebelasting optimaal, voor je hele gezin en lokaal op je eigen computer"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "fastapi>=0.115",
