@@ -72,6 +72,7 @@ def test_expired_turbo_counts_as_a_sale_of_the_whole_position():
                                          product="MiniFuture")])
     last = min(account.trades, key=lambda t: t.quantity)
     assert (last.date, last.quantity, last.price) == (date(2026, 10, 20), D(-100), D("30.00") / 100)
+    assert any("100 stuks" in w and "vóór 2026" in w for w in account.warnings)  # het rapport toont het aantal niet
 
 
 def test_split_is_reported_because_the_ratio_is_missing():

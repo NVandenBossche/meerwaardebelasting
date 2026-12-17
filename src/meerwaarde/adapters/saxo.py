@@ -125,6 +125,9 @@ def _account(account_id, label, branch, positions, transactions) -> Account:
         if quantity > 0:
             account.trades.append(Trade(instrument=key, date=day, quantity=-quantity,
                                         price=proceeds / quantity, note="afgelopen of uitgestopt"))
+            _warn(account, f"{account.instruments[key].name}: afgelopen op {day:%d/%m/%Y}. Het rapport toont niet hoeveel stuks "
+                           f"dat waren. Ik tel de {quantity.normalize():f} stuks die je in 2026 kocht; had je er ook van vóór 2026, "
+                           "dan klopt dit resultaat niet.")
         else:
             _warn(account, f"{account.instruments[key].name}: afgelopen op {day:%d/%m/%Y}, maar de aankoop "
                            "staat niet in het rapport. Deze verrichting telt niet mee.")
