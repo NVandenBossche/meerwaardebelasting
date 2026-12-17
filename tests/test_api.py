@@ -144,7 +144,7 @@ def test_taking_a_loss_above_the_exemption_is_explained_as_such(client):
              "holdings": {"V": 1000}, "instruments": {"V": {"key": "V", "name": "Verliezer ETF"}}}
     result = advise(client, [winner, loser], {**PRICES, "V": {"year_end": 20, "now": 12}})
     assert result["orders"][0]["kind"] == "verlies"
-    assert "verlies" in result["summary"] and "€ 200,00" in result["summary"]  # van 200 euro belasting naar 0
+    assert "verlies" in result["summary"] and "€ 200 " in result["summary"]  # van 200 euro belasting naar 0
     assert "Klik" not in result["summary"]
 
 
@@ -162,3 +162,9 @@ def test_a_fund_is_recognised_by_its_issuer_when_the_name_omits_etf(client):
     assert advise(client, [account], PRICES)["positions"][0]["tob"] == "0.0012"
     account["instruments"][KEY]["name"] = "Invesco Ltd"  # een aandeel
     assert advise(client, [account], PRICES)["positions"][0]["tob"] == "0.0035"
+
+
+def test_headline_rounds_to_whole_euros(client):
+    summary = advise(client, [degiro_case(client)], PRICES)["summary"]
+    assert "€ 10.000 winst" in summary
+    assert "," not in summary  # kosten zijn een schatting, dus geen centen

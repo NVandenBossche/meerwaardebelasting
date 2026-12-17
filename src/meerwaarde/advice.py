@@ -132,8 +132,8 @@ def _replay_all(request: Request) -> tuple[list[tuple[OwnedAccount, Ledger]], li
     return ledgers, problems
 
 
-def euro(amount: Decimal) -> str:
-    text = f"{abs(amount):,.2f}".replace(",", " ").replace(".", ",").replace(" ", ".")
+def euro(amount: Decimal, digits: int = 2) -> str:
+    text = f"{abs(amount):,.{digits}f}".replace(",", " ").replace(".", ",").replace(" ", ".")
     return f"{'-' if amount < 0 else ''}€ {text}"
 
 
@@ -201,11 +201,11 @@ def _summary(plan: Plan) -> str:
         return "Geen verkoop nodig: de kosten zijn hoger dan het voordeel, of er is geen winst om vast te klikken."
     less_tax = sum((a.tax for a in plan.before), Decimal(0)) - sum((a.tax for a in plan.after), Decimal(0))
     if less_tax > 0:
-        return (f"Neem nog dit jaar {euro(-sum((o.gain for o in plan.orders), Decimal(0)))} verlies. Dat verlaagt je "
-                f"belasting met {euro(less_tax)} en kost ongeveer {euro(plan.costs)}. Let op: koop je terug, dan ligt je "
+        return (f"Neem nog dit jaar {euro(-sum((o.gain for o in plan.orders), Decimal(0)), 0)} verlies. Dat verlaagt je "
+                f"belasting met {euro(less_tax, 0)} en kost ongeveer {euro(plan.costs, 0)}. Let op: koop je terug, dan ligt je "
                 "nieuwe aankoopprijs lager en kan je later meer winst hebben.")
-    return (f"Klik {euro(sum((o.gain for o in plan.orders), Decimal(0)))} winst belastingvrij vast. "
-            f"Dat kost ongeveer {euro(plan.costs)} en bespaart later tot {euro(plan.saving)}.")
+    return (f"Klik {euro(sum((o.gain for o in plan.orders), Decimal(0)), 0)} winst belastingvrij vast. "
+            f"Dat kost ongeveer {euro(plan.costs, 0)} en bespaart later tot {euro(plan.saving, 0)}.")
 
 
 def _positions(candidates, plan, accounts, settings) -> list[dict]:
