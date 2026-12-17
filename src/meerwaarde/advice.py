@@ -144,14 +144,26 @@ def price_text(price: Decimal) -> str:
     return f"€ {price:.4f}".replace(".", ",")
 
 
+def _calculation(what: str, quantity: Decimal, price: Decimal, cost: Decimal, basis: str) -> str:
+    return (f"{what}: {count(quantity)} × ({price_text(price)} − {price_text(cost)}, {basis}) "
+            f"= {euro(quantity * (price - cost))}.")
+
+
 def _order(order: Order, account: OwnedAccount, names) -> dict:
     name = account.instruments[order.instrument].name
     why = [f"FIFO loopt per rekening: deze verkoop neemt altijd de oudste stukken op {account.label} eerst."]
+    recent = [(lot, taken) for lot, taken in order.parts if lot.acquired]
     for lot, taken in order.parts:
-        origin = "van vóór 2026" if lot.acquired is None else f"gekocht op {lot.acquired:%d/%m/%Y}"
-        basis = "de slotkoers van 31/12/2025" if lot.acquired is None else "je aankoopprijs"
-        why.append(f"{count(taken)} stuks {origin}: {count(taken)} × ({price_text(order.price)} − "
-                   f"{price_text(lot.cost)}, {basis}) = {euro(taken * (order.price - lot.cost))}.")
+        if lot.acquired is None:
+            why.append(_calculation(f"{count(taken)} stuks van vóór 2026", taken, order.price, lot.cost,
+                                    "de slotkoers van 31/12/2025"))
+    if recent:
+        total = sum((taken for _, taken in recent), Decimal(0))
+        average = sum((lot.cost * taken for lot, taken in recent), Decimal(0)) / total
+        origin = (f"gekocht op {recent[0][0].acquired:%d/%m/%Y}" if len(recent) == 1
+                  else f"gekocht sinds 2026, in {len(recent)} aankopen")
+        why.append(_calculation(f"{count(total)} stuks {origin}", total, order.price, average,
+                                "je aankoopprijs" if len(recent) == 1 else "je gemiddelde aankoopprijs"))
     own = shares(account.ownership)
     if account.ownership is Ownership.COMMON:
         why.append(f"Samen {euro(order.gain)} winst. De rekening is gemeenschappelijk, dus {names[0]} en {names[1]} "

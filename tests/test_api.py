@@ -123,3 +123,15 @@ def test_stock_exchange_tax_is_taken_from_the_name_or_another_account(client):
     other = {**account, "id": "bux", "platform": "BUX", "trades": [], "holdings": {KEY: 1},
              "instruments": {KEY: {**account["instruments"][KEY], "tob": "0.0132"}}}
     assert {p["tob"] for p in advise(client, [account, other], PRICES)["positions"]} == {"0.0132"}
+
+
+def test_many_small_purchases_are_summarised_in_the_explanation(client):
+    account = degiro_case(client, holdings=100)
+    account["trades"] = [{"instrument": KEY, "date": f"2026-0{m}-01", "quantity": 20, "price": 10} for m in range(1, 6)]
+    why = advise(client, [account], PRICES, settings=EXACT)["orders"]
+    assert why == []  # 500 euro winst: de extra vrijstelling van volgend jaar is meer waard
+    account["trades"] = [{**t, "quantity": 2000} for t in account["trades"]]
+    account["holdings"] = {KEY: 10000}
+    why = advise(client, [account], PRICES, settings=EXACT)["orders"][0]["why"]
+    assert any("4.000 stuks gekocht sinds 2026, in 2 aankopen" in line and "€ 20.000,00" in line for line in why)
+    assert len(why) == 4
