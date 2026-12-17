@@ -188,3 +188,14 @@ def test_headline_rounds_to_whole_euros(client):
     summary = advise(client, [degiro_case(client)], PRICES)["summary"]
     assert "€ 10.000 winst" in summary
     assert "," not in summary  # kosten zijn een schatting, dus geen centen
+
+
+def test_explanation_says_when_a_higher_historical_price_is_lost(client):
+    account = degiro_case(client, holdings=3000)
+    account["trades"] = [{"instrument": KEY, "date": "2026-03-01", "quantity": 2990, "price": 8}]
+    prices = {KEY: {**PRICES[KEY], "historical": 17}}  # 10 oude stukken: waarde 10, ooit gekocht aan 17, nu 15
+    [order] = advise(client, [account], prices, settings=EXACT)["orders"]
+    assert order["quantity"] == 10 + 2857
+    # 2.857 x 7 = 19.999 winst, min 10 x 2 omdat de aankoopprijs van 17 na de terugkoop niet meer telt
+    assert "€ 1.997,90" in order["why"][-2]
+    assert "vervalt" in order["why"][-1] and "€ 17,0000" in order["why"][-1]

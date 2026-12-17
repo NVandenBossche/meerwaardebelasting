@@ -188,7 +188,10 @@ def _order(order: Order, account: OwnedAccount, names) -> dict:
     else:
         why.append(f"Samen {euro(order.gain)} winst, volledig voor {owner}. Dat past binnen die vrijstelling.")
     why.append(f"Na de terugkoop kosten deze stukken fiscaal {price_text(order.price)}. Over de winst tot die koers "
-               f"betaal je later geen belasting meer: dat scheelt tot {euro(order.gain * YEAR_2026.rate)}.")
+               f"betaal je later geen belasting meer: dat scheelt tot {euro(order.locked * YEAR_2026.rate)}.")
+    if lost := next((lot for lot, _ in order.parts if lot.historical and lot.historical > lot.cost), None):
+        why.append(f"Je hogere aankoopprijs van vóór 2026 ({price_text(lost.historical)}) vervalt door deze verkoop. Bij een "
+                   "verkoop tot eind 2030 had je die nog mogen gebruiken; dat is hierboven al verrekend.")
     return result
 
 

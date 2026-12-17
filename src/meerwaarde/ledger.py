@@ -34,6 +34,14 @@ class Lot:
             return max(Decimal(0), price - max(self.cost, self.historical))
         return gain
 
+    def locked_per_unit(self, price: Decimal) -> Decimal:
+        """Winst die je later niet meer belast ziet als je nu verkoopt en aan `price` terugkoopt.
+
+        Na de verkoop vervalt een hogere historische aankoopprijs. Lag die boven de koers, dan is dit negatief: je betaalt
+        later dan meer. Verkoop je pas na 2030, dan telt de historische prijs sowieso niet meer en win je iets meer dan dit.
+        """
+        return price - max(self.cost, self.historical or self.cost)
+
 
 @dataclass
 class Sale:

@@ -65,6 +65,11 @@ class Order:
     costs: Decimal
     parts: list[tuple[Lot, Decimal]]
 
+    @property
+    def locked(self) -> Decimal:
+        """Winst die je later niet meer belast ziet; minder dan `gain` als een hogere historische prijs vervalt."""
+        return sum((taken * lot.locked_per_unit(self.price) for lot, taken in self.parts), Decimal(0))
+
 
 @dataclass
 class Plan:
@@ -128,7 +133,7 @@ def _solve(candidates, realised, settings, year) -> list[int]:
                 net[person].append(part * _per_unit(lot.gain_per_unit(c.price, settings.on), share))
                 stressed[person].append(part * _per_unit(lot.gain_per_unit(higher, settings.on), share))
         for part, lot in zip(taken, c.lots):
-            objective.append(future * part * _per_unit(lot.gain_per_unit(c.price, settings.on), Decimal(1)))
+            objective.append(future * part * _per_unit(lot.locked_per_unit(c.price), Decimal(1)))
         variable = 2 * c.price * (c.tob + c.percent_fee + settings.spread)
         objective.append(-WEIGHT * (quantity * money(variable) + used * money(2 * c.fixed_fee + settings.effort)))
         quantities.append(quantity)
@@ -175,7 +180,7 @@ def _evaluate(candidates, quantities, realised, settings, year) -> Plan:
     before, after = people(realised), people(results)
     supplement = [sum((next_year_supplement(a.exempt, year) for a in state), Decimal(0)) for state in (before, after)]
     costs = sum((o.costs for o in orders), Decimal(0))
-    saving = sum((o.gain for o in orders), Decimal(0)) * year.rate
+    saving = sum((o.locked for o in orders), Decimal(0)) * year.rate
     lost = (supplement[0] - supplement[1]) * year.rate
     tax = sum(a.tax for a in after)
     extra_tax = tax - sum(a.tax for a in before)

@@ -86,6 +86,24 @@ def test_break_even_likelihood():
     assert round(plan.break_even, 4) == D("0.0533")  # 96 / (2.000 - 200)
 
 
+def test_selling_gives_up_a_higher_historical_price():
+    # 100 oude stukken: waarde 100, ooit gekocht aan 300. Verkopen aan 150 is belastingvrij, maar later verkopen aan 400
+    # geeft dan 250 winst per stuk in plaats van 100. Dat weegt niet op tegen 100 nieuwe stukken met 100 winst.
+    old = Lot(D(100), D(100), None, historical=D(300))
+    new = Lot(D(100), D(50), date(2026, 3, 1))
+    plan = optimise([Candidate("r1", "X", Ownership.COMMON, D(150), [old, new], D("0.0012"))], [], FREE)
+    assert plan.orders == []
+
+
+def test_saving_counts_from_the_historical_price():
+    # waarde 10, ooit gekocht aan 14, nu 20: vastgeklikt is 6 per stuk
+    lot = Lot(D(10000), D(10), None, historical=D(14))
+    plan = optimise([Candidate("r1", "X", Ownership.COMMON, D(20), [lot], D("0.0012"))], [], FREE)
+    assert (sold(plan), plan.saving) == ({("r1", "X"): 3333}, D("1999.80"))
+    lot = Lot(D(100), D(10), None, historical=D(30))  # nu minder waard dan ooit betaald: niets vast te klikken
+    assert lot.locked_per_unit(D(20)) == -10
+
+
 def brute_force(candidates, realised):
     """Probeert elke combinatie. Zelfde grens als de solver: nooit (verder) boven de vrijstelling gaan."""
     def net(results, person):
