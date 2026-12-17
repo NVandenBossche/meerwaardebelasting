@@ -23,6 +23,7 @@ PORT = 8026
 class PriceRequest(BaseModel):
     instruments: list[Instrument]
     expected: dict[str, Decimal] = Field(default_factory=dict)  # laatst bekende koers, om missers te herkennen
+    early: dict[str, Decimal] = Field(default_factory=dict)  # koers van een verrichting in januari 2026
 
 
 def create_app() -> FastAPI:
@@ -50,7 +51,7 @@ def create_app() -> FastAPI:
     @app.post("/api/koersen")
     def prices(request: PriceRequest) -> dict[str, Quote]:
         with new_client() as http:
-            found = {i.key: lookup(i, http, request.expected.get(i.key)) for i in request.instruments}
+            found = {i.key: lookup(i, http, request.expected.get(i.key), request.early.get(i.key)) for i in request.instruments}
         return {key: quote for key, quote in found.items() if quote}
 
     @app.post("/api/advies")

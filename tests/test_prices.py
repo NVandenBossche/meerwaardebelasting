@@ -91,3 +91,10 @@ def test_spin_off_recorded_as_odd_split_is_ignored():
     source = client({"VBI": chart("EUR", YEAR_END, 11.1, {"2026-10-05": 1.086, "2026-11-02": 1.5})})
     quote = lookup(Instrument(key="X", name="Voorbeeld", symbol="VBI:xnys"), source)
     assert [s.ratio for s in quote.splits] == [D("1.5")]
+
+
+def test_year_end_close_far_from_your_first_trade_of_january_is_left_blank():
+    # kwam echt voor: alle koersen rond de jaarwisseling waren fout in de bron
+    source = client({"VBLD.AS": chart("EUR", {"2025-12-30": 18.7, "2025-12-31": 18.8, "2026-01-02": 18.9}, 35.2)})
+    quote = lookup(Instrument(key="X", name="Zilver", symbol="VBLD:xams"), source, early=D("56.8"))
+    assert (quote.year_end, quote.now) == (None, D("35.2"))

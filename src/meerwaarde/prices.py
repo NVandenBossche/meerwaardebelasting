@@ -31,13 +31,17 @@ def new_client() -> httpx.Client:
     return httpx.Client(timeout=15, headers={"User-Agent": "Mozilla/5.0"})
 
 
-def lookup(instrument: Instrument, client: httpx.Client, expected: Decimal | None = None) -> Quote | None:
+def lookup(instrument: Instrument, client: httpx.Client, expected: Decimal | None = None,
+           early: Decimal | None = None) -> Quote | None:
+    """`expected` is de laatst bekende koers uit de export, `early` die van een verrichting in januari 2026."""
     for symbol in _candidates(instrument, client):
         quote = _quote(symbol, client)
         if quote is None:
             continue
         if expected and quote.now and abs(quote.now - expected) > expected * MAX_DEVIATION:
             continue
+        if early and quote.year_end and abs(quote.year_end - early) > early * MAX_DEVIATION:
+            quote.year_end = None
         return quote
     return None
 
