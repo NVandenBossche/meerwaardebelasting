@@ -58,6 +58,8 @@ class Request(BaseModel):
 
 
 def advise(request: Request, today: date | None = None) -> dict:
+    today = today or date.today()
+    closed = today.year > YEAR_2026.income_year  # dan tellen enkel nog de verkopen van 2026, voor de aangifte
     ledgers, problems = _replay_all(request)
     if problems:
         return {"problems": problems, "orders": [], "partners": [], "positions": [], "sales": []}
@@ -76,8 +78,8 @@ def advise(request: Request, today: date | None = None) -> dict:
         realised += [(account.ownership, sale.gain) for sale in ledger.sales]
 
     settings = Settings(request.settings.likelihood, request.settings.margin, request.settings.spread,
-                        request.settings.effort, today or date.today())
-    plan = optimise(candidates, realised, settings)
+                        request.settings.effort, today)
+    plan = optimise([] if closed else candidates, realised, settings)
     accounts = {account.id: account for account, _ in ledgers}
     return {
         "problems": [],
@@ -86,7 +88,7 @@ def advise(request: Request, today: date | None = None) -> dict:
                      for name, before, after in zip(request.partner_names, plan.before, plan.after)],
         "totals": {"costs": plan.costs, "saving": plan.saving, "lost_supplement": plan.lost_supplement,
                    "break_even": plan.break_even},
-        "summary": _summary(plan),
+        "summary": _summary(plan, closed),
         "positions": _positions(candidates, plan, accounts, settings),
         "sales": [_sale(sale, account) for account, ledger in ledgers for sale in ledger.sales],
         "opening": {account.id: ledger.opening for account, ledger in ledgers},
@@ -127,7 +129,7 @@ def _replay_all(request: Request) -> tuple[list[tuple[OwnedAccount, Ledger]], li
             total.opening |= part.opening
             total.lots |= part.lots
             total.sales += part.sales
-        total.sales.sort(key=lambda s: s.date)
+        total.sales = sorted((s for s in total.sales if s.date.year == YEAR_2026.income_year), key=lambda s: s.date)
         ledgers.append((account, total))
     return ledgers, problems
 
@@ -193,7 +195,9 @@ def _order(order: Order, account: OwnedAccount, names) -> dict:
     return result
 
 
-def _summary(plan: Plan) -> str:
+def _summary(plan: Plan, closed: bool) -> str:
+    if closed:
+        return "2026 is voorbij: winst vastklikken voor dat jaar kan niet meer. Hieronder staan je bedragen voor de aangifte."
     if not plan.orders:
         if any(a.taxable > 0 for a in plan.before):
             return ("Er is al meer winst gerealiseerd dan de vrijstelling. Nog winst nemen heeft geen zin. Een positie met "

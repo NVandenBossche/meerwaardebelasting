@@ -1,11 +1,14 @@
 """Van bestand tot advies, via de webserver. Alle gegevens zijn verzonnen."""
 import csv
 import io
+from datetime import date
+from functools import partial
 
 import pytest
 from fastapi.testclient import TestClient
 
 from fakes import bux_csv, degiro_pdf, saxo_pdf, saxo_portfolio_pdf
+from meerwaarde.advice import advise as real_advise
 from meerwaarde.prices import Quote
 from meerwaarde.web import app as web
 
@@ -13,8 +16,13 @@ KEY = "IE00TEST0001"
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
+    on_date(monkeypatch, date(2026, 12, 17))
     return TestClient(web.create_app(), base_url="http://127.0.0.1")
+
+
+def on_date(monkeypatch, day):
+    monkeypatch.setattr(web, "advise", partial(real_advise, today=day))
 
 
 def upload(client, *files):
@@ -90,6 +98,19 @@ def test_foreign_accounts_are_mentioned_for_the_tax_return(client):
     notes = " ".join(advise(client, [degiro_case(client)], PRICES)["tax_return"]["notes"])
     assert "DEGIRO" in notes
     assert "nog niet gepubliceerd" in notes
+
+
+def test_coming_back_in_2027_gives_the_final_amounts_of_2026(client, monkeypatch):
+    # 2026: 500 x 4 = 2.000 winst. De verkoop van 2027 hoort bij de volgende aangifte.
+    account = degiro_case(client)
+    account["trades"].append({"instrument": KEY, "date": "2027-02-01", "quantity": -100, "price": 20})
+    on_date(monkeypatch, date(2027, 5, 1))
+    result = advise(client, [account], PRICES, settings=EXACT)
+    assert result["orders"] == []
+    assert [float(p["after"]["net"]) for p in result["partners"]] == [1000, 1000]
+    assert [s["date"] for s in result["sales"]] == ["2026-05-11"]
+    assert "2027-02-01" not in result["evidence_csv"]
+    assert "2026 is voorbij" in result["summary"]
 
 
 def test_split_without_known_ratio_blocks_the_advice(client):
