@@ -87,6 +87,14 @@ def test_break_even_likelihood():
     assert round(plan.break_even, 4) == D("0.0533")  # 96 / (2.000 - 200)
 
 
+def test_break_even_is_never_negative():
+    # A neemt verlies en bespaart daar dit jaar al 800 euro mee: dan loont het plan bij elke kans
+    loss = candidate([(1000, 20)], 12, "verlies", Ownership.PARTNER_A)
+    gain = candidate([(10000, 10)], 20, "winst", Ownership.PARTNER_B)
+    plan = optimise([loss, gain], [(Ownership.PARTNER_A, D(20000))], Settings(likelihood=D("0.5"), margin=D(0), spread=D(0)))
+    assert (len(plan.orders), plan.break_even) == (2, 0)
+
+
 def test_selling_gives_up_a_higher_historical_price():
     # 100 oude stukken: waarde 100, ooit gekocht aan 300. Verkopen aan 150 is belastingvrij, maar later verkopen aan 400
     # geeft dan 250 winst per stuk in plaats van 100. Dat weegt niet op tegen 100 nieuwe stukken met 100 winst.

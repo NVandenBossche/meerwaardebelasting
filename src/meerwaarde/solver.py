@@ -220,5 +220,5 @@ def _evaluate(candidates, quantities, realised, settings, year, proven) -> Plan:
     tax = sum(a.tax for a in after)
     extra_tax = tax - sum(a.tax for a in before)
     value = settings.likelihood * (saving + supplement[1] * year.rate) - costs - tax
-    break_even = (costs + extra_tax) / (saving - lost) if orders and saving > lost else None
+    break_even = max(Decimal(0), (costs + extra_tax) / (saving - lost)) if orders and saving > lost else None
     return Plan(orders, before, after, costs, saving.quantize(CENT), lost.quantize(CENT), value, break_even, proven)
