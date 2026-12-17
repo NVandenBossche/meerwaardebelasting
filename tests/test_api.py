@@ -208,6 +208,24 @@ def test_explanation_says_when_a_higher_historical_price_is_lost(client):
     assert "vervalt" in order["why"][-1] and "€ 17,0000" in order["why"][-1]
 
 
+@pytest.mark.parametrize("historical, cost, reason", [
+    (None, "10", "slotkoers van 31/12/2025"),
+    (12, "12", "aankoopprijs van vóór 2026"),
+    (20, None, "de aankoopprijs van vóór 2026 is hoger"),  # dan is er geen winst, maar ook geen verlies
+])
+def test_explanation_and_evidence_show_the_cost_that_was_used(client, historical, cost, reason):
+    account = degiro_case(client, holdings=3000)
+    account["trades"].append({"instrument": KEY, "date": "2026-03-01", "quantity": 2990, "price": 8})
+    # 510 oude stukken: 500 verkocht aan 14 in mei, nu nog 10
+    result = advise(client, [account], {KEY: {**PRICES[KEY], "historical": historical}}, settings=EXACT)
+    [order] = result["orders"]
+    old = next(line for line in order["why"] if line.startswith("10 stuks van vóór 2026"))
+    assert f"− € {cost or 15},0000" in old and reason in old
+    [row] = csv.DictReader(io.StringIO(result["evidence_csv"]), delimiter=";")
+    assert f"500 x {cost or 14}.0000" in row["berekening"] and reason in row["berekening"]
+    assert row["aanschaffingswaarde_eur"] == f"{500 * int(cost or 14)},00"
+
+
 def test_headline_separates_profit_and_loss_of_different_partners(client):
     seller = degiro_case(client, holdings=0, ownership="partner_a")
     seller["trades"][0]["quantity"] = -3000  # 12.000 euro winst voor A: 2.000 belastbaar

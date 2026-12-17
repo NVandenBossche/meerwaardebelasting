@@ -7,7 +7,7 @@ from decimal import Decimal
 from pydantic import BaseModel, Field
 
 from . import tob
-from .ledger import Ledger, LedgerError, Reference, replay
+from .ledger import Ledger, LedgerError, Lot, Reference, replay
 from .models import Account, Ownership, Split
 from .solver import Candidate, Order, Plan, Settings, optimise
 from .tax import YEAR_2026, shares
@@ -75,7 +75,7 @@ def advise(request: Request, today: date | None = None) -> dict:
     accounts = {account.id: account for account, _ in ledgers}
     return {
         "problems": [],
-        "orders": [_order(order, accounts[order.account], request.partner_names)
+        "orders": [_order(order, accounts[order.account], request.partner_names, today)
                    | {"warning": _tob_warning(order, request)} for order in plan.orders],
         "stock_tax": _stock_tax(plan.orders, accounts, request, today),
         "partners": [{"name": name, "before": vars(before), "after": vars(after)}
@@ -176,14 +176,23 @@ def _calculation(what: str, quantity: Decimal, price: Decimal, cost: Decimal, ba
             f"= {euro(quantity * (price - cost))}.")
 
 
-def _order(order: Order, account: OwnedAccount, names) -> dict:
+def _old_cost(lot: Lot, price: Decimal, on: date) -> tuple[Decimal, str]:
+    """Aankoopprijs waarmee een stuk van vóór 2026 echt gerekend is, en waar die vandaan komt."""
+    cost = price - lot.gain_per_unit(price, on)
+    if cost == lot.cost:
+        return cost, "slotkoers van 31/12/2025"
+    if cost == lot.historical:
+        return cost, "aankoopprijs van vóór 2026"
+    return cost, "verkoopprijs: de aankoopprijs van vóór 2026 is hoger, dus geen winst"
+
+
+def _order(order: Order, account: OwnedAccount, names, on: date) -> dict:
     name = account.instruments[order.instrument].name
     why = [f"FIFO loopt per rekening: deze verkoop neemt altijd de oudste stukken op {account.label} eerst."]
     recent = [(lot, taken) for lot, taken in order.parts if lot.acquired]
     for lot, taken in order.parts:
         if lot.acquired is None:
-            why.append(_calculation(f"{count(taken)} stuks van vóór 2026", taken, order.price, lot.cost,
-                                    "de slotkoers van 31/12/2025"))
+            why.append(_calculation(f"{count(taken)} stuks van vóór 2026", taken, order.price, *_old_cost(lot, order.price, on)))
     if recent:
         total = sum((taken for _, taken in recent), Decimal(0))
         average = sum((lot.cost * taken for lot, taken in recent), Decimal(0)) / total
@@ -281,9 +290,9 @@ def _evidence(ledgers) -> str:
         for sale in ledger.sales:
             instrument = account.instruments[sale.instrument]
             proceeds = sale.quantity * sale.price
-            detail = " + ".join(
-                f"{count(taken)} x {lot.cost:.4f} ({'waarde 31/12/2025' if lot.acquired is None else lot.acquired})"
-                for lot, taken in sale.parts)
+            costs = [(taken, *((lot.cost, lot.acquired) if lot.acquired else _old_cost(lot, sale.price, sale.date)))
+                     for lot, taken in sale.parts]
+            detail = " + ".join(f"{count(taken)} x {cost:.4f} ({origin})" for taken, cost, origin in costs)
             writer.writerow([sale.date, f"{account.platform} {account.label}", instrument.name, instrument.isin or "",
                              count(sale.quantity), _plain(proceeds), _plain(proceeds - sale.gain), _plain(sale.gain),
                              account.ownership.value, detail])
