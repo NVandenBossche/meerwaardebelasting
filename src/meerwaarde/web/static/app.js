@@ -87,6 +87,7 @@ function merge(account) {
 const title = (account) => account.label.startsWith(account.platform) ? account.label : `${account.platform} – ${account.label}`;
 const names = () => [$("name-a").value.trim() || "Partner A", $("name-b").value.trim() || "Partner B"];
 const single = () => $("situation").value === "single";
+const owner = (account) => single() ? "partner_a" : account.ownership;
 
 function inTodaysUnits(account, trade) {
   const splits = state.prices[trade.instrument]?.splits || [];
@@ -114,7 +115,7 @@ function drawAccount(account) {
     ...[["gemeenschappelijk", "Gemeenschappelijk (50/50)"], ["partner_a", `Eigen van ${a}`], ["partner_b", `Eigen van ${b}`]]
       .map(([value, text]) => el("label", {},
         el("input", { type: "radio", name: `own-${account.id}`, value, checked: account.ownership === value,
-          onchange: () => { account.ownership = value; calculate(); } }), el("span", {}, text))));
+          onchange: () => { account.ownership = value; drawPrices(); calculate(); } }), el("span", {}, text))));
   const head = el("div", { class: "account-head" }, el("h3", {}, title(account)), choice,
     el("button", { type: "button", class: "quiet", onclick: () => {
       state.accounts = state.accounts.filter((other) => other !== account);
@@ -190,9 +191,9 @@ function needed() {
   // Enkel effecten waarvan een koers het resultaat beïnvloedt.
   const result = new Map();
   for (const account of state.accounts) for (const instrument of Object.values(account.instruments)) {
-    const row = result.get(instrument.key) || { instrument, yearEnd: false, now: false, split: false };
+    const row = result.get(instrument.key) || { instrument, yearEnd: false, now: false, split: false, owners: new Set() };
     const start = opening(account, instrument.key);
-    row.yearEnd ||= start == null || start > 0;
+    if (start == null || start > 0) { row.yearEnd = true; row.owners.add(owner(account)); }
     const now = account.holdings[instrument.key] ?? (account.holdings_known ? 0 : null);
     row.now ||= now == null || Number(now) > 0;
     row.split ||= instrument.key in account.split_dates;
@@ -243,8 +244,7 @@ async function fetchPrices() {
 function drawPrices() {
   const rows = needed();
   $("s-prices").hidden = !rows.length;
-  const field = (key, property, label, short) => {
-    const price = (state.prices[key] ??= {});
+  const field = (key, property, label, short, price = (state.prices[key] ??= {})) => {
     const value = price[property];
     const factor = property === "tob" ? 100 : 1;
     const input = el("input", { inputmode: "decimal", class: short ? "short" : "", "aria-label": label,
@@ -256,9 +256,16 @@ function drawPrices() {
         if (property === "year_end") price.typed = number != null;
         drawPrices(); calculate();
       } });
-    if (value == null && property !== "tob" && property !== "historical") input.classList.add("bad");
+    if (value == null && ["year_end", "now"].includes(property)) input.classList.add("bad");
     return input;
   };
+  const who = { gemeenschappelijk: "Gemeenschappelijk", partner_a: names()[0], partner_b: names()[1] };
+  // De wet neemt het gemiddelde per belastingplichtige (rn. 168), dus één veld per eigenaar.
+  const historicalFields = ({ instrument: { key, name }, owners }) => [...owners].map((person) => {
+    const input = field(key, person, `Gemiddelde aankoopprijs vóór 2026 van ${name}, ${who[person]}`, false,
+      (state.prices[key] ??= {}).historical ??= {});
+    return owners.size > 1 ? el("label", {}, who[person], input) : input;
+  });
   const splitField = (row) => {
     const key = row.instrument.key, splits = state.prices[key]?.splits || [];
     if (splits.length) return el("span", { class: "source" }, splits.map((s) => `split ${format(s.ratio, 4, 0)} voor 1`).join(", "));
@@ -279,7 +286,7 @@ function drawPrices() {
         el("td", { class: "num" }, row.yearEnd ? field(key, "year_end", `Slotkoers 31/12/2025 van ${name}`) : "niet nodig"),
         el("td", { class: "num" }, row.now ? field(key, "now", `Huidige koers van ${name}`) : "verkocht"),
         el("td", { class: "num" }, row.now ? field(key, "tob", `Beurstaks in procent van ${name}`, true) : ""),
-        el("td", { class: "num" }, row.yearEnd ? field(key, "historical", `Gemiddelde aankoopprijs vóór 2026 van ${name}`) : ""),
+        el("td", { class: "num" }, ...historicalFields(row)),
         el("td", { class: "source" }, state.prices[key]?.source || "zelf in te vullen", " ", splitField(row) || ""));
     })));
 }
@@ -298,7 +305,7 @@ async function calculateNow() {
   if (missing.length) return drawProblems(missing);
   const prices = Object.fromEntries(Object.entries(state.prices).map(([key, p]) =>
     [key, { year_end: p.year_end, now: p.now, historical: p.historical, tob: p.tob, splits: p.splits || [] }]));
-  const accounts = state.accounts.map((a) => ({ ...a, ownership: single() ? "partner_a" : a.ownership }));
+  const accounts = state.accounts.map((a) => ({ ...a, ownership: owner(a) }));
   try {
     const result = await post("/api/berekening", { accounts, prices, partner_names: names(), settings: {
       likelihood: $("likelihood").value / 100, margin: percent("margin"), spread: percent("spread"), effort: parse($("effort").value) || 0 } });
@@ -417,10 +424,10 @@ for (const type of ["dragover", "dragenter"]) document.addEventListener(type, (e
 document.addEventListener("dragleave", (event) => { if (!event.relatedTarget) drop.classList.remove("over"); });
 document.addEventListener("drop", (event) => { event.preventDefault(); drop.classList.remove("over"); addFiles([...event.dataTransfer.files]); });
 $("refresh").addEventListener("click", fetchPrices);
-for (const id of ["name-a", "name-b"]) $(id).addEventListener("change", () => { drawAccounts(); calculate(); });
+for (const id of ["name-a", "name-b"]) $(id).addEventListener("change", () => { drawAccounts(); drawPrices(); calculate(); });
 $("situation").addEventListener("change", () => {
   document.querySelectorAll(".couple-only").forEach((node) => { node.hidden = single(); });
-  drawAccounts(); calculate();
+  drawAccounts(); drawPrices(); calculate();
 });
 for (const id of ["margin", "spread", "effort"]) $(id).addEventListener("input", calculate);
 $("likelihood").addEventListener("input", () => { $("likelihood-out").textContent = `${$("likelihood").value}%`; calculate(); });

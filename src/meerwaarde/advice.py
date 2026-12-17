@@ -30,7 +30,7 @@ class OwnedAccount(Account):
 class Price(BaseModel):
     year_end: Decimal | None = None
     now: Decimal | None = None
-    historical: Decimal | None = None
+    historical: dict[Ownership, Decimal | None] = Field(default_factory=dict)  # gemiddelde per belastingplichtige, rn. 168
     tob: Decimal | None = None
     splits: list[Split] = Field(default_factory=list)
 
@@ -137,7 +137,7 @@ def _replay_all(request: Request, closed: bool) -> tuple[list[tuple[OwnedAccount
                 continue
             single = account.model_copy(update={"instruments": {key: instrument}})
             try:
-                part = replay(single, {key: Reference(price.year_end, price.historical, price.splits)})
+                part = replay(single, {key: Reference(price.year_end, price.historical.get(account.ownership), price.splits)})
             except LedgerError as error:
                 problems.append(str(error))
                 continue

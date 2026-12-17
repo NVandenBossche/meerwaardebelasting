@@ -200,7 +200,7 @@ def test_headline_rounds_to_whole_euros(client):
 def test_explanation_says_when_a_higher_historical_price_is_lost(client):
     account = degiro_case(client, holdings=3000)
     account["trades"] = [{"instrument": KEY, "date": "2026-03-01", "quantity": 2990, "price": 8}]
-    prices = {KEY: {**PRICES[KEY], "historical": 17}}  # 10 oude stukken: waarde 10, ooit gekocht aan 17, nu 15
+    prices = {KEY: {**PRICES[KEY], "historical": {"gemeenschappelijk": 17}}}  # 10 oude stukken: waarde 10, ooit gekocht aan 17, nu 15
     [order] = advise(client, [account], prices, settings=EXACT)["orders"]
     assert order["quantity"] == 10 + 2857
     # 2.857 x 7 = 19.999 winst, min 10 x 2 omdat de aankoopprijs van 17 na de terugkoop niet meer telt
@@ -217,13 +217,21 @@ def test_explanation_and_evidence_show_the_cost_that_was_used(client, historical
     account = degiro_case(client, holdings=3000)
     account["trades"].append({"instrument": KEY, "date": "2026-03-01", "quantity": 2990, "price": 8})
     # 510 oude stukken: 500 verkocht aan 14 in mei, nu nog 10
-    result = advise(client, [account], {KEY: {**PRICES[KEY], "historical": historical}}, settings=EXACT)
+    result = advise(client, [account], {KEY: {**PRICES[KEY], "historical": {"gemeenschappelijk": historical}}}, settings=EXACT)
     [order] = result["orders"]
     old = next(line for line in order["why"] if line.startswith("10 stuks van vóór 2026"))
     assert f"− € {cost or 15},0000" in old and reason in old
     [row] = csv.DictReader(io.StringIO(result["evidence_csv"]), delimiter=";")
     assert f"500 x {cost or 14}.0000" in row["berekening"] and reason in row["berekening"]
     assert row["aanschaffingswaarde_eur"] == f"{500 * int(cost or 14)},00"
+
+
+def test_each_partner_has_their_own_historical_price(client):
+    # de wet neemt het gemiddelde per belastingplichtige, dus niet per rekening (rn. 168)
+    accounts = [{**degiro_case(client, ownership=owner), "id": owner} for owner in ("partner_a", "partner_b")]
+    prices = {KEY: {**PRICES[KEY], "historical": {"partner_a": 12, "partner_b": 13}}}
+    sales = advise(client, accounts, prices)["sales"]
+    assert [float(s["gain"]) for s in sales] == [1000, 500]  # 500 x (14 - 12) en 500 x (14 - 13)
 
 
 def test_headline_separates_profit_and_loss_of_different_partners(client):
