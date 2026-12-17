@@ -1,0 +1,99 @@
+"""Koersen opzoeken bij Yahoo Finance. Enkel de ISIN, naam of beurscode gaat naar buiten.
+
+Yahoo is geen officiële bron: de webpagina toont waar een koers vandaan komt en laat je hem aanpassen.
+De koersen zijn al omgerekend naar het huidige aantal stuks, dus na eventuele splits.
+"""
+from datetime import UTC, date, datetime
+from decimal import Decimal
+
+import httpx
+from pydantic import BaseModel, Field
+
+from .ledger import PHOTO_DATE
+from .models import Instrument, Split
+
+BASE = "https://query1.finance.yahoo.com"
+SUFFIX = {"xpar": ".PA", "xbru": ".BR", "xams": ".AS", "xetr": ".DE", "xmil": ".MI", "xlon": ".L",
+          "xhkg": ".HK", "xnys": "", "xnas": "", "xlis": ".LS", "xmad": ".MC", "xswx": ".SW"}
+EURO_LISTINGS = (".AS", ".DE", ".PA", ".BR", ".MI")
+MAX_DEVIATION = Decimal("0.30")  # ten opzichte van de laatst bekende koers in je export
+
+
+class Quote(BaseModel):
+    year_end: Decimal | None
+    now: Decimal | None
+    splits: list[Split] = Field(default_factory=list)
+    source: str
+
+
+def new_client() -> httpx.Client:
+    return httpx.Client(timeout=15, headers={"User-Agent": "Mozilla/5.0"})
+
+
+def lookup(instrument: Instrument, client: httpx.Client, expected: Decimal | None = None) -> Quote | None:
+    for symbol in _candidates(instrument, client):
+        quote = _quote(symbol, client)
+        if quote is None:
+            continue
+        if expected and quote.now and abs(quote.now - expected) > expected * MAX_DEVIATION:
+            continue
+        return quote
+    return None
+
+
+def _candidates(instrument: Instrument, client: httpx.Client) -> list[str]:
+    ticker, _, exchange = (instrument.symbol or "").partition(":")
+    if exchange in SUFFIX:
+        return [ticker + SUFFIX[exchange]]
+    data = _get(client, "/v1/finance/search", {"q": instrument.isin or instrument.name})
+    found = [q["symbol"] for q in (data or {}).get("quotes", []) if "symbol" in q]
+    in_euro = [symbol.split(".")[0] + suffix for symbol in found[:1] if "." in symbol for suffix in EURO_LISTINGS]
+    return list(dict.fromkeys([s for s in in_euro if s in found] + in_euro + found))
+
+
+def _quote(symbol: str, client: httpx.Client) -> Quote | None:
+    chart = _chart(symbol, client)
+    if chart is None:
+        return None
+    currency, year_end, now, splits = chart
+    if currency != "EUR":
+        rate = _chart(f"{currency}EUR=X", client)
+        if rate is None:
+            return None
+        year_end = year_end * rate[1] if year_end and rate[1] else None
+        now = now * rate[2] if now and rate[2] else None
+    return Quote(year_end=year_end, now=now, splits=splits, source=f"Yahoo Finance, {symbol}")
+
+
+def _chart(symbol: str, client: httpx.Client):
+    start = datetime(2025, 12, 15, tzinfo=UTC)
+    data = _get(client, f"/v8/finance/chart/{symbol}", {
+        "period1": int(start.timestamp()), "period2": int(datetime.now(UTC).timestamp()) + 86400,
+        "interval": "1d", "events": "split"})
+    try:
+        result = data["chart"]["result"][0]
+        closes = [(_day(t), c) for t, c in zip(result["timestamp"], result["indicators"]["quote"][0]["close"]) if c]
+    except (KeyError, IndexError, TypeError):
+        return None
+    before = [c for day, c in closes if day <= PHOTO_DATE]
+    now = result["meta"].get("regularMarketPrice")
+    splits = [Split(date=_day(s["date"]), ratio=Decimal(str(s["numerator"])) / Decimal(str(s["denominator"])))
+              for s in (result.get("events") or {}).get("splits", {}).values()]
+    return (result["meta"].get("currency"), _decimal(before[-1]) if before else None, _decimal(now),
+            sorted((s for s in splits if s.date > PHOTO_DATE), key=lambda s: s.date))
+
+
+def _day(timestamp: int) -> date:
+    return datetime.fromtimestamp(timestamp, UTC).date()
+
+
+def _decimal(value) -> Decimal | None:
+    return None if value is None else Decimal(str(round(value, 6)))
+
+
+def _get(client: httpx.Client, path: str, params: dict):
+    try:
+        response = client.get(BASE + path, params=params)
+        return response.json() if response.status_code == 200 else None
+    except (httpx.HTTPError, ValueError):
+        return None

@@ -1,0 +1,80 @@
+from datetime import UTC, date, datetime
+from decimal import Decimal as D
+
+import httpx
+
+from meerwaarde.models import Instrument
+from meerwaarde.prices import lookup
+
+
+def stamp(day):
+    return int(datetime.fromisoformat(day).replace(hour=9, tzinfo=UTC).timestamp())
+
+
+def chart(currency, closes, now, splits=None):
+    result = {"meta": {"currency": currency, "regularMarketPrice": now},
+              "timestamp": [stamp(d) for d in closes],
+              "indicators": {"quote": [{"close": list(closes.values())}]}}
+    if splits:
+        result["events"] = {"splits": {str(i): {"date": stamp(d), "numerator": n, "denominator": 1.0}
+                                       for i, (d, n) in enumerate(splits.items())}}
+    return {"chart": {"result": [result]}}
+
+
+def client(charts, search=None):
+    """Een nagebootste koersbron: enkel het netwerk is vervangen, niet de logica."""
+    def handle(request):
+        if "/search" in request.url.path:
+            return httpx.Response(200, json={"quotes": [{"symbol": s} for s in (search or {}).get(
+                request.url.params["q"], [])]})
+        symbol = request.url.path.rsplit("/", 1)[1]
+        return httpx.Response(200, json=charts[symbol]) if symbol in charts else httpx.Response(404, json={})
+    return httpx.Client(transport=httpx.MockTransport(handle))
+
+
+YEAR_END = {"2025-12-30": 9.98, "2025-12-31": 9.96, "2026-01-02": 9.95}
+
+
+def test_uses_the_last_close_of_2025_and_the_exchange_of_the_platform():
+    quote = lookup(Instrument(key="X", name="Fonds", symbol="VBLD:xpar"), client({"VBLD.PA": chart("EUR", YEAR_END, 11.1)}))
+    assert (quote.year_end, quote.now, quote.source) == (D("9.96"), D("11.1"), "Yahoo Finance, VBLD.PA")
+
+
+def test_exchange_closed_on_31_december_uses_the_day_before():
+    quote = lookup(Instrument(key="X", name="Fonds", symbol="VBLD:xetr"),
+                   client({"VBLD.DE": chart("EUR", {"2025-12-30": 9.98, "2026-01-02": 9.95}, 11.1)}))
+    assert quote.year_end == D("9.98")
+
+
+def test_splits_since_2026_are_returned():
+    quote = lookup(Instrument(key="X", name="Fonds", symbol="VBLD:xpar"),
+                   client({"VBLD.PA": chart("EUR", YEAR_END, 11.1, {"2026-02-23": 25.0})}))
+    assert [(s.date, s.ratio) for s in quote.splits] == [(date(2026, 2, 23), 25)]
+
+
+def test_foreign_currency_is_converted_with_the_rate_of_the_same_day():
+    source = client({"VBI": chart("USD", {"2025-12-31": 100.0}, 200.0),
+                     "USDEUR=X": chart("EUR", {"2025-12-31": 0.85}, 0.9)})
+    quote = lookup(Instrument(key="X", name="Voorbeeld Inc.", symbol="VBI:xnys"), source)
+    assert (quote.year_end, quote.now) == (D("85.0"), D("180.0"))
+
+
+def test_isin_search_prefers_a_listing_in_euro():
+    source = client({"VBLD.L": chart("USD", {"2025-12-31": 130.0}, 140.0),
+                     "VBLD.AS": chart("EUR", {"2025-12-31": 111.5}, 124.0)}, {"IE00TEST0001": ["VBLD.L"]})
+    quote = lookup(Instrument(key="X", isin="IE00TEST0001", name="Fonds"), source, expected=D(124))
+    assert (quote.year_end, quote.source) == (D("111.5"), "Yahoo Finance, VBLD.AS")
+
+
+def test_price_far_from_the_last_trade_is_rejected():
+    # dezelfde beurscode kan op een andere beurs een heel ander effect zijn
+    source = client({"VBLD.L": chart("USD", {"2025-12-31": 1.0}, 1.0),
+                     "VBLD.AS": chart("EUR", {"2025-12-31": 5.0}, 5.0)}, {"IE00TEST0001": ["VBLD.L"]})
+    assert lookup(Instrument(key="X", isin="IE00TEST0001", name="Fonds"), source, expected=D(124)) is None
+
+
+def test_no_network_gives_no_price_instead_of_a_crash():
+    def broken(request):
+        raise httpx.ConnectError("geen internet")
+    assert lookup(Instrument(key="X", name="Fonds", symbol="VBLD:xpar"),
+                  httpx.Client(transport=httpx.MockTransport(broken))) is None
