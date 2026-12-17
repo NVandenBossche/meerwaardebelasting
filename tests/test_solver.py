@@ -1,0 +1,123 @@
+from datetime import date
+from decimal import Decimal as D
+from itertools import product
+
+import pytest
+
+from meerwaarde.ledger import Lot
+from meerwaarde.models import Ownership
+from meerwaarde.solver import Candidate, Settings, optimise
+from meerwaarde.tax import assess, next_year_supplement, shares
+
+FREE = Settings(likelihood=D(1), margin=D(0), spread=D(0))
+
+
+def candidate(lots, price, account="r1", owner=Ownership.COMMON, tob="0.0012", fixed="0", percent="0"):
+    return Candidate(account=account, instrument="X", ownership=owner, price=D(str(price)),
+                     lots=[Lot(D(str(q)), D(str(c)), None) for q, c in lots],
+                     tob=D(tob), fixed_fee=D(fixed), percent_fee=D(percent))
+
+
+def sold(plan):
+    return {(o.account, o.instrument): o.quantity for o in plan.orders}
+
+
+def test_couple_with_common_property_fills_both_exemptions():
+    plan = optimise([candidate([(10000, 10)], 20)], realised=[], settings=FREE)
+    assert sold(plan) == {("r1", "X"): 2000}  # 2.000 x 10 euro winst = 2 x 10.000
+    assert [p.taxable for p in plan.after] == [0, 0]
+
+
+def test_earlier_sales_reduce_the_room():
+    plan = optimise([candidate([(10000, 10)], 20)], realised=[(Ownership.COMMON, D(11000))], settings=FREE)
+    assert sold(plan) == {("r1", "X"): 900}
+
+
+def test_own_property_only_uses_the_exemption_of_the_owner():
+    plan = optimise([candidate([(10000, 10)], 20, owner=Ownership.PARTNER_A)], realised=[], settings=FREE)
+    assert sold(plan) == {("r1", "X"): 1000}
+
+
+def test_no_orders_when_costs_exceed_the_benefit():
+    plan = optimise([candidate([(10000, 100)], 102)], realised=[], settings=FREE)  # 2% winst, 0,24% kosten
+    assert plan.orders == []
+
+
+def test_prefers_the_position_with_most_gain_per_euro_traded():
+    plan = optimise([candidate([(10000, 18)], 20, "klein"), candidate([(10000, 10)], 20, "groot")],
+                    realised=[], settings=FREE)
+    assert list(sold(plan)) == [("groot", "X")]
+
+
+def test_fifo_cannot_skip_an_old_lot_with_a_loss():
+    # 500 oude stukken met 2 euro verlies gaan voor de 5.000 stukken met 10 euro winst
+    plan = optimise([candidate([(500, 22), (5000, 10)], 20)], realised=[], settings=FREE)
+    assert sold(plan) == {("r1", "X"): 500 + 2100}
+
+
+def test_losses_are_not_sold_while_exemption_is_left():
+    plan = optimise([candidate([(100, 50)], 40)], realised=[], settings=FREE)
+    assert plan.orders == []
+
+
+def test_margin_keeps_room_for_a_rising_price():
+    plan = optimise([candidate([(10000, 10)], 20)], realised=[],
+                    settings=Settings(likelihood=D(1), margin=D("0.01"), spread=D(0)))
+    assert sold(plan) == {("r1", "X"): 1960}  # 20.000 / (10 + 0,20), naar beneden in hele stuks
+
+
+def test_keeping_next_years_supplement_can_beat_a_small_harvest():
+    # 900 euro winst per persoon bespaart 180 euro maar kost 180 euro aan extra vrijstelling plus kosten
+    plan = optimise([candidate([(180, 10)], 20)], realised=[], settings=FREE)
+    assert plan.orders == []
+
+
+def test_fixed_fee_avoids_useless_second_order():
+    plan = optimise([candidate([(2500, 10)], 20, "a", fixed="3"), candidate([(2500, 10)], 20, "b", fixed="3")],
+                    realised=[], settings=FREE)
+    assert len(plan.orders) == 1
+
+
+def test_break_even_likelihood():
+    plan = optimise([candidate([(10000, 10)], 20)], realised=[], settings=FREE)
+    assert plan.costs == D("96.00")  # 2 x 0,12% van 40.000 euro
+    assert plan.saving == D("2000.00")
+    assert plan.lost_supplement == D("200.00")  # 2 x 1.000 euro extra vrijstelling van volgend jaar
+    assert round(plan.break_even, 4) == D("0.0533")  # 96 / (2.000 - 200)
+
+
+def brute_force(candidates, realised):
+    """Probeert elke combinatie. Zelfde grens als de solver: nooit (verder) boven de vrijstelling gaan."""
+    def net(results, person):
+        return sum((shares(o)[person] * g for o, g in results), D(0))
+
+    def value(quantities):
+        results = list(realised)
+        costs = D(0)
+        for c, quantity in zip(candidates, quantities):
+            left, gain = D(quantity), D(0)
+            for lot in c.lots:
+                taken = min(left, lot.quantity)
+                gain += taken * (c.price - lot.cost)
+                left -= taken
+            results.append((c.ownership, gain))
+            costs += 2 * quantity * c.price * c.tob + (2 * c.fixed_fee if quantity else 0)
+        if any(net(results, p) > max(D(10000), net(realised, p)) for p in (0, 1)):
+            return D("-Infinity")
+        harvested = sum((g for _, g in results[len(realised):]), D(0))
+        total = harvested * D("0.1") - costs
+        for person in (0, 1):
+            a = assess([shares(o)[person] * g for o, g in results])
+            total += -a.tax + next_year_supplement(a.exempt) * D("0.1")
+        return total
+    return max(value(q) for q in product(*[range(0, int(sum(l.quantity for l in c.lots)) + 1) for c in candidates]))
+
+
+@pytest.mark.parametrize("owner_a, owner_b, realised", [
+    (Ownership.COMMON, Ownership.COMMON, 0), (Ownership.PARTNER_A, Ownership.COMMON, 3000),
+    (Ownership.PARTNER_A, Ownership.PARTNER_B, 9000), (Ownership.COMMON, Ownership.PARTNER_B, 21000)])
+def test_matches_exhaustive_search(owner_a, owner_b, realised):
+    candidates = [candidate([(10, 900), (25, 700)], 1000, "a", owner_a, fixed="3"),
+                  candidate([(15, 1100), (25, 500)], 1000, "b", owner_b, fixed="2")]
+    earlier = [(Ownership.COMMON, D(realised))]
+    assert float(optimise(candidates, earlier, FREE).value) == pytest.approx(float(brute_force(candidates, earlier)), abs=0.02)

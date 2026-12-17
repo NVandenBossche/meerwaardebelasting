@@ -30,3 +30,4 @@ packages = ["src/meerwaarde"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+filterwarnings = ["ignore:Bitwise inversion:DeprecationWarning"]  # komt uit OR-Tools zelf
