@@ -50,3 +50,11 @@ def test_bux_keeps_the_time_of_the_first_fill():
         ("2026-05-11 15:30:02.500000", "BUY", "IE00TEST0001", "Testfonds Wereld", "1", "120", "order-a - 2"),
         ("2026-05-11 15:30:01.000000", "BUY", "IE00TEST0001", "Testfonds Wereld", "1", "120", "order-a - 1")]))
     assert [t.at for t in account.trades] == [time(15, 30, 1)]
+
+
+def test_amounts_in_another_currency_and_unknown_entries_are_reported():
+    text = bux_csv([("2026-03-02", "BUY", "US00TEST0001", "Voorbeeld Inc.", "2", "100")]).decode()
+    [account] = read_file("bux.csv", text.replace(",EUR,", ",USD,").encode())
+    assert any("USD" in w and "Voorbeeld Inc." in w for w in account.warnings)
+    [account] = read_file("bux.csv", text.replace(",tax,Tob,", ",others,Iets Nieuws,").encode())
+    assert any("Iets Nieuws" in w for w in account.warnings)
