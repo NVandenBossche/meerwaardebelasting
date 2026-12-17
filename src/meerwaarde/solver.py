@@ -16,9 +16,9 @@ Onder de voorwaarden
 
 CP-SAT rekent met gehele getallen. We tellen in hele stuks en ronden de winst per stuk naar boven af, zodat een afronding nooit
 tot een plan boven de vrijstelling leidt. Het resultaat wordt daarna exact herrekend met de gewone belastingregels, los van de
-solver.
+solver. Is het slechter dan niets doen, dan gebruiken we het niet.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import ROUND_CEILING, Decimal
 
@@ -94,7 +94,8 @@ def optimise(candidates: list[Candidate], realised: Realised, settings: Settings
              year: TaxYear = YEAR_2026) -> Plan:
     candidates = [c for c in candidates if c.price > 0 and sum(lot.quantity for lot in c.lots) >= 1]
     quantities, proven = _solve(candidates, realised, settings, year) if candidates else ([], True)
-    return _evaluate(candidates, quantities, realised, settings, year, proven)
+    plan, nothing = (_evaluate(candidates, q, realised, settings, year, proven) for q in (quantities, [0] * len(candidates)))
+    return plan if plan.value >= nothing.value else replace(nothing, proven=False)
 
 
 def _whole_units(lots: list[Lot]) -> list[tuple[int, list[tuple[Lot, Decimal]]]]:

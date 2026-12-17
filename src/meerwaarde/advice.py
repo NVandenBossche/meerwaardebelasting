@@ -218,11 +218,12 @@ def _order(order: Order, account: OwnedAccount, names) -> dict:
 def _summary(plan: Plan, closed: bool) -> str:
     if closed:
         return "2026 is voorbij: winst vastklikken voor dat jaar kan niet meer. Hieronder staan je bedragen voor de aangifte."
+    unproven = "" if plan.proven else " De solver kon niet bewijzen dat dit het beste plan is: misschien bestaat er een beter."
     if not plan.orders:
         if any(a.taxable > 0 for a in plan.before):
             return ("Er is al meer winst gerealiseerd dan de vrijstelling. Nog winst vastklikken bespaart niets. Een positie "
-                    "met verlies die je toch al kwijt wilt, verlaagt de belasting als je ze nog vóór 31 december verkoopt.")
-        return "Geen orders: de kosten zijn hoger dan het voordeel, of er is geen winst om vast te klikken."
+                    "met verlies die je toch al kwijt wilt, verlaagt de belasting als je ze nog vóór 31 december verkoopt." + unproven)
+        return "Geen orders: de kosten zijn hoger dan het voordeel, of er is geen winst om vast te klikken." + unproven
     winners, losers = [o for o in plan.orders if o.gain >= 0], [o for o in plan.orders if o.gain < 0]
     total = lambda values: sum(values, Decimal(0))
     text = ""
@@ -235,9 +236,7 @@ def _summary(plan: Plan, closed: bool) -> str:
         text += (f"{euro(total(o.gain for o in winners), 0)} winst belastingvrij vastklikken kost ongeveer "
                  f"{euro(total(o.costs for o in winners), 0)} en bespaart later tot "
                  f"{euro(total(o.locked for o in winners) * YEAR_2026.rate, 0)}. ")
-    if not plan.proven:
-        text += "De berekening is na 20 seconden gestopt: misschien bestaat er een nog iets beter plan."
-    return text.strip()
+    return text.strip() + unproven
 
 
 def _positions(candidates, plan, accounts, settings) -> list[dict]:

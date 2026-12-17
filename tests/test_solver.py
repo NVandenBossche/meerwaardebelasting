@@ -4,6 +4,7 @@ from itertools import product
 
 import pytest
 
+from meerwaarde import solver
 from meerwaarde.ledger import Lot
 from meerwaarde.models import Ownership
 from meerwaarde.solver import Candidate, Settings, optimise
@@ -142,6 +143,12 @@ def test_a_tiny_lot_does_not_break_fifo():
 def test_a_very_large_portfolio_can_be_calculated():
     plan = optimise([candidate([(10_000_000, 50)], 100)], realised=[], settings=FREE)  # 1 miljard euro
     assert sold(plan) == {("r1", "X"): 400}
+
+
+def test_a_plan_worse_than_doing_nothing_is_never_shown(monkeypatch):
+    monkeypatch.setattr(solver, "_solve", lambda *_: ([500], True))
+    plan = optimise([candidate([(10000, 100)], 102)], realised=[], settings=FREE)
+    assert (plan.orders, plan.proven) == ([], False)
 
 
 def brute_force(candidates, realised):

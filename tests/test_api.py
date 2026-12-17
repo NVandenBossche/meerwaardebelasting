@@ -217,9 +217,11 @@ def test_headline_separates_profit_and_loss_of_different_partners(client):
 
 def test_a_plan_that_is_not_proven_optimal_says_so(client, monkeypatch):
     solve = cp_model.CpSolver.solve
-    assert "gestopt" not in advise(client, [degiro_case(client)], PRICES)["summary"]
+    assert "bewijzen" not in advise(client, [degiro_case(client)], PRICES)["summary"]
     monkeypatch.setattr(cp_model.CpSolver, "solve", lambda self, model: solve(self, model) and cp_model.FEASIBLE)
-    assert "gestopt" in advise(client, [degiro_case(client)], PRICES)["summary"]
+    assert "bewijzen" in advise(client, [degiro_case(client)], PRICES)["summary"]
+    nothing = {KEY: {"year_end": 10, "now": 10}}
+    assert "bewijzen" in advise(client, [degiro_case(client)], nothing)["summary"]
 
 
 def test_an_assumed_fund_rate_is_flagged_on_the_order_with_its_consequence(client):
