@@ -52,7 +52,7 @@ class Request(BaseModel):
 def advise(request: Request, today: date | None = None) -> dict:
     today = today or date.today()
     closed = today.year > YEAR_2026.income_year  # dan tellen enkel nog de verkopen van 2026, voor de aangifte
-    ledgers, problems = _replay_all(request)
+    ledgers, problems = _replay_all(request, closed)
     if problems:
         return {"problems": problems, "orders": [], "partners": [], "positions": [], "sales": []}
 
@@ -60,8 +60,8 @@ def advise(request: Request, today: date | None = None) -> dict:
     for account, ledger in ledgers:
         fixed, percent = DEFAULT_FEES.get(account.platform, (Decimal(0), Decimal(0)))
         for key, lots in ledger.lots.items():
-            if lots:
-                price = request.prices[key]
+            price = request.prices.get(key, Price())
+            if lots and price.now:
                 candidates.append(Candidate(
                     account.id, key, account.ownership, price.now, lots,
                     _tob(key, price, request.accounts)[0],
@@ -124,7 +124,7 @@ def _stock_tax(orders: list[Order], accounts: dict[str, OwnedAccount], request: 
             "deadline": tob.deadline(today)}
 
 
-def _replay_all(request: Request) -> tuple[list[tuple[OwnedAccount, Ledger]], list[str]]:
+def _replay_all(request: Request, closed: bool) -> tuple[list[tuple[OwnedAccount, Ledger]], list[str]]:
     """Speelt elke positie apart af, zodat alle problemen in één keer zichtbaar zijn."""
     ledgers, problems = [], []
     for account in request.accounts:
@@ -141,7 +141,7 @@ def _replay_all(request: Request) -> tuple[list[tuple[OwnedAccount, Ledger]], li
             except LedgerError as error:
                 problems.append(str(error))
                 continue
-            if part.lots[key] and not price.now:
+            if part.lots[key] and not price.now and not closed:
                 problems.append(f"{instrument.name} ({account.label}): de huidige koers ontbreekt.")
             total.opening |= part.opening
             total.lots |= part.lots

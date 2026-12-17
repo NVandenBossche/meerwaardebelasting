@@ -124,6 +124,12 @@ def test_split_without_known_ratio_blocks_the_advice(client):
     assert advise(client, [account], prices)["problems"] == []
 
 
+def test_current_prices_are_not_needed_for_the_return_in_2027(client, monkeypatch):
+    on_date(monkeypatch, date(2027, 4, 1))
+    result = advise(client, [degiro_case(client)], {KEY: {"year_end": 10}})
+    assert result["problems"] == [] and float(result["partners"][0]["after"]["net"]) == 1000  # de helft van 500 x 4
+
+
 def test_prices_endpoint_returns_quotes_per_key(client, monkeypatch):
     monkeypatch.setattr(web, "lookup", lambda instrument, http, expected=None, early=None: Quote(
         year_end=10, now=15, source="test") if instrument.key == KEY else None)
