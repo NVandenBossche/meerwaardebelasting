@@ -25,9 +25,6 @@ DEFAULT_TOB = Decimal("0.0035")  # aandelen, turbo's en al de rest
 FUND_NAME = re.compile(r"\b(ETF|UCITS|ISHARES|VANGUARD|SPDR|XTRACKERS|LYXOR|VANECK)\b", re.I)
 FUND_TOB = Decimal("0.0012")  # ETF's uit de EER die niet in België geregistreerd zijn
 
-# Vul aan zodra de FOD Financiën de aangifte voor dat aanslagjaar publiceert: {2027: {"netto": "1234-56"}}
-RETURN_CODES: dict[int, dict[str, str]] = {}
-
 
 class OwnedAccount(Account):
     ownership: Ownership = Ownership.COMMON
@@ -235,19 +232,15 @@ def _sale(sale, account) -> dict:
 
 def _tax_return(accounts) -> dict:
     year = YEAR_2026.assessment_year
-    codes = RETURN_CODES.get(year)
     foreign = sorted({a.platform for a in accounts if a.platform in FOREIGN})
     notes = [f"Inkomsten van {YEAR_2026.income_year} geef je in {year} aan (aanslagjaar {year}).",
              "Kosten en beurstaks mag je niet aftrekken.",
              "Geef de meerwaarden ook aan als ze volledig vrijgesteld zijn: bij een opt-out doe je dat zelf."]
-    if not codes:
-        notes.append(f"De codes voor aanslagjaar {year} waren nog niet gepubliceerd toen deze versie gemaakt werd. "
-                     "De bedragen hierboven blijven wel geldig.")
     if foreign:
         notes.append(f"Buitenlandse rekeningen ({', '.join(foreign)}) moet je ook als rekening aangeven, en eenmalig melden "
                      "bij het Centraal Aanspreekpunt van de Nationale Bank. Kijk ook na of daar Belgische beurstaks "
                      "is ingehouden; zo niet, dan moet je die zelf aangeven.")
-    return {"assessment_year": year, "codes": codes, "notes": notes}
+    return {"assessment_year": year, "notes": notes}
 
 
 def _evidence(ledgers) -> str:

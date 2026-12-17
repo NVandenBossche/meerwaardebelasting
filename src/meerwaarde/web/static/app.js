@@ -325,7 +325,7 @@ function drawAdvice(result) {
   parts.push(el("h3", { class: "sub" }, "Gebruik van de vrijstelling"), ...people.map(drawMeter),
     el("p", { class: "hint" }, el("span", { class: "key", style: "background:var(--used)" }), "al gerealiseerd  ",
       el("span", { class: "key", style: "background:var(--accent)" }), "na dit advies"));
-  parts.push(el("h3", { class: "sub" }, `Voor je aangifte in ${result.tax_return.assessment_year}`), drawReturn(people),
+  parts.push(el("h3", { class: "sub" }, `Voor je aangifte in ${result.tax_return.assessment_year}`), drawReturn(people, result.orders.length > 0), drawComeBack(),
     el("ul", {}, ...result.tax_return.notes.map((note) => el("li", {}, note))),
     el("button", { type: "button", onclick: download }, "Bewijsdossier downloaden (csv)"),
     el("p", { class: "hint" }, "Het bewijsdossier bevat de verkopen uit je exports. Maak het na je laatste order opnieuw, met nieuwe exports."));
@@ -359,11 +359,19 @@ function drawMeter(person) {
     el("i", { class: "added", style: `width:${Math.max(0, after - before)}%` })));
 }
 
-function drawReturn(people) {
+// Vervang dit door de codes zodra de FOD Financiën de aangifte voor aanslagjaar 2027 publiceert.
+function drawComeBack() {
+  return el("p", {}, "In welke vakken en codes je deze bedragen invult, is nog niet bekend. Kom daarvoor in het voorjaar van 2027 terug naar ",
+    el("a", { href: "https://github.com/woutervanranst/meerwaardebelasting#je-aangifte-in-2027", target: "_blank", rel: "noreferrer" },
+      "github.com/woutervanranst/meerwaardebelasting"),
+    ". Laad dan nieuwe exports op: zo reken je met de koersen waaraan je echt verkocht hebt.");
+}
+
+function drawReturn(people, estimate) {
   const lines = [["Meerwaarden", "gains"], ["Minderwaarden", "losses"], ["Netto", "net"], ["Vrijgesteld", "exempt"],
     ["Belastbaar", "taxable"], ["Belasting (10%)", "tax"]];
   return el("div", { class: "scroll" }, el("table", {},
-    el("thead", {}, el("tr", {}, el("th", {}, "Als je het advies uitvoert"), ...people.map((p) => el("th", { class: "num" }, p.name)))),
+    el("thead", {}, el("tr", {}, el("th", {}, estimate ? "Raming als je het advies uitvoert" : "Verkocht in 2026"), ...people.map((p) => el("th", { class: "num" }, p.name)))),
     el("tbody", {}, ...lines.map(([label, key]) => el("tr", {}, el("td", {}, label),
       ...people.map((p) => el("td", { class: "num" }, euro(p.after[key]))))))));
 }

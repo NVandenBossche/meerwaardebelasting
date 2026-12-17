@@ -97,7 +97,6 @@ def test_evidence_file_lists_every_sale(client):
 def test_foreign_accounts_are_mentioned_for_the_tax_return(client):
     notes = " ".join(advise(client, [degiro_case(client)], PRICES)["tax_return"]["notes"])
     assert "DEGIRO" in notes
-    assert "nog niet gepubliceerd" in notes
 
 
 def test_coming_back_in_2027_gives_the_final_amounts_of_2026(client, monkeypatch):

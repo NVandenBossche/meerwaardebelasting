@@ -143,11 +143,20 @@ Geraadpleegd in december 2026:
 - [Delen Private Bank](https://www.delen.bank/nl-be/blog/belasting-op-meerwaarden-wat-verandert-er-voor-uw-beleggingen)
 - [BUX](https://bux.com/nl/kennis/nieuwsfeatures/belgische-belasting-bij-bux/)
 
+## Je aangifte in 2027
+
+Bij een opt-out geef je de meerwaarden zelf aan, ook als ze volledig vrijgesteld zijn. De toepassing toont nu al per partner de
+meerwaarden, de minderwaarden, het vrijgestelde deel en de belasting. In welke vakken en codes je die invult, was in december 2026
+nog niet gepubliceerd.
+
+**Kom daarom in het voorjaar van 2027 terug.** Haal de nieuwste versie op met `git pull` en laad nieuwe exports op, van 1 januari 2026
+tot die dag. Je ziet dan de bedragen tegen de koersen waaraan je echt verkocht hebt. Verkopen uit 2027 tellen niet mee.
+
 ## Wat de toepassing niet doet
 
 - Andere regimes: aanmerkelijk belang, interne meerwaarden, speculatie, beroepsmatig beheer en obligatiefondsen die onder de
   roerende voorheffing van art. 19bis vallen.
-- De aangiftecodes voor aanslagjaar 2027 invullen: die waren in december 2026 nog niet gepubliceerd. De bedragen krijg je wel.
+- De aangifte zelf invullen: je krijgt de bedragen, maar [de vakken en codes zijn nog niet bekend](#je-aangifte-in-2027).
 - Een effectenrekening van een minderjarig kind meerekenen. Het kind is dan zelf belastingplichtig, met een eigen vrijstelling.
 - De opzoeking van koersen garanderen. Yahoo Finance is geen officiële bron en bevat soms fouten. Onwaarschijnlijke
   jaareindekoersen laat de toepassing leeg, zodat je ze zelf invult.
