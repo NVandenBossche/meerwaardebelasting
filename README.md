@@ -8,6 +8,8 @@ Deze toepassing berekent voor je hele gezin welke winst je nog vóór 31 decembe
 verkoopt, op welke rekening, hoeveel stuks, wat het kost en wat je daarna moet aangeven. Ze draait volledig op je eigen
 computer.
 
+![Voorbeeld van het advies, met fictieve cijfers](docs/voorbeeld-advies.png)
+
 > Dit is een hulpmiddel, geen fiscaal advies. Controleer de cijfers en vraag bij twijfel raad aan een fiscalist.
 
 ## Starten
@@ -15,12 +17,13 @@ computer.
 Je hebt enkel [uv](https://docs.astral.sh/uv/getting-started/installation/) nodig.
 
 ```sh
-git clone <adres van deze repo> && cd meerwaardebelasting
+git clone https://github.com/woutervanranst/meerwaardebelasting.git && cd meerwaardebelasting
 uv run meerwaarde
 ```
 
 Je browser opent op <http://127.0.0.1:8026>. Sleep je exports op de pagina en vul aan wat ontbreekt; het advies past zich
-meteen aan. Eerst eens proberen? Gebruik de verzonnen bestanden in [`voorbeelden/`](voorbeelden).
+meteen aan. Eerst eens proberen? Gebruik de verzonnen bestanden in [`voorbeelden/`](voorbeelden) en vul bij
+DEGIRO 120 stuks in.
 
 **Privacy.** Je bestanden worden nergens opgeslagen en verlaten je computer niet. Alleen de ISIN, naam of beurscode van een
 effect gaat naar Yahoo Finance, om de koers op te zoeken. Je aantallen en bedragen gaan niet mee.
@@ -110,6 +113,8 @@ De kans (75%), de koersmarge (0,5%), de spread (0,05%) en de kosten per order zi
 | 10% op de nettowinst boven € 10.000 per persoon | rn. 92 |
 | Gemeenschappelijk goed: elke partner geeft de helft aan. Eigen goed: enkel de eigenaar | rn. 15 |
 | De transactiedatum bepaalt het jaar, niet de vereffening | rn. 18 |
+| Laatste volle beursdag van 2026 in Brussel, Amsterdam en Parijs: 30 december. Op 31 december is het een halve dag | [Euronext](https://www.euronext.com/en/trade/trading-hours-holidays) |
+| Laatste beursdag van 2026 op Xetra: 30 december, slotveiling om 14 uur. Op 24 en 31 december is Xetra dicht | [Deutsche Börse](https://www.cashmarket.deutsche-boerse.com/resource/blob/5673886/22764993c4b1617c5f465186066344e6/data/Final%20trading%20session%202026.pdf) |
 | Extra vrijstelling van hoogstens € 1.000 per jaar, voor het eerst te gebruiken voor inkomsten 2027 | rn. 93-97 |
 | Je kiest vrij wanneer je winst neemt; de vrijstellingen optimaal benutten is geen misbruik | rn. 101 |
 | Kosten en beurstaks zijn niet aftrekbaar | rn. 130, 171 |
