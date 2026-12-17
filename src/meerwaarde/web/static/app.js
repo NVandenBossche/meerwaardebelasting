@@ -280,7 +280,7 @@ function drawPrices() {
     })));
 }
 
-// ---------- advies ----------
+// ---------- berekening ----------
 let timer, run = 0;
 function calculate() { clearTimeout(timer); timer = setTimeout(calculateNow, 250); }
 
@@ -296,7 +296,7 @@ async function calculateNow() {
     [key, { year_end: p.year_end, now: p.now, historical: p.historical, tob: p.tob, splits: p.splits || [] }]));
   const accounts = state.accounts.map((a) => ({ ...a, ownership: single() ? "partner_a" : a.ownership }));
   try {
-    const result = await post("/api/advies", { accounts, prices, partner_names: names(), settings: {
+    const result = await post("/api/berekening", { accounts, prices, partner_names: names(), settings: {
       likelihood: $("likelihood").value / 100, margin: percent("margin"), spread: percent("spread"), effort: parse($("effort").value) || 0 } });
     if (current !== run) return;
     if (result.problems.length) drawProblems(result.problems); else drawAdvice(result);
@@ -306,7 +306,7 @@ async function calculateNow() {
 }
 
 function drawProblems(problems) {
-  $("advice").replaceChildren(el("p", {}, "Nog even aanvullen, dan volgt het advies:"),
+  $("advice").replaceChildren(el("p", {}, "Nog even aanvullen, dan volgt de berekening:"),
     ...problems.map((text) => el("p", { class: "msg fout" }, text)));
 }
 
@@ -325,7 +325,7 @@ function drawAdvice(result) {
   if (result.orders.length) parts.push(...drawStockTax(result.stock_tax));
   parts.push(el("h3", { class: "sub" }, "Gebruik van de vrijstelling"), ...people.map(drawMeter),
     el("p", { class: "hint" }, el("span", { class: "key", style: "background:var(--used)" }), "al gerealiseerd  ",
-      el("span", { class: "key", style: "background:var(--accent)" }), "na dit advies"));
+      el("span", { class: "key", style: "background:var(--accent)" }), "na deze orders"));
   parts.push(el("h3", { class: "sub" }, `Voor je aangifte in ${result.tax_return.assessment_year}`), drawReturn(people, result.orders.length > 0), drawComeBack(),
     el("ul", {}, ...result.tax_return.notes.map((note) => el("li", {}, note))),
     el("button", { type: "button", onclick: download }, "Bewijsdossier downloaden (csv)"),
@@ -342,9 +342,9 @@ function drawAdvice(result) {
 
 function drawOrder(order) {
   const harvest = order.kind === "winst";
-  const title = `${order.account_label}: Verkoop ${units(order.quantity)} stuks ${order.name}${harvest ? " en koop ze meteen terug" : ""}`;
+  const title = `${order.account_label}: ${units(order.quantity)} stuks ${order.name} verkopen${harvest ? " en terugkopen" : ""}`;
   return el("article", { class: "order" }, el("h3", {}, title),
-    harvest ? null : el("p", {}, "Koop ze alleen terug als je de positie wilt houden."),
+    harvest ? null : el("p", {}, "Terugkopen hoeft alleen als je de positie wilt houden."),
     el("dl", {}, ...[["Koers", `± ${euro(order.price, 4)}`], ["Bedrag", euro(order.amount, 0)],
       [harvest ? "Winst" : "Verlies", euro(Math.abs(order.gain), 0)],
       ["Geschatte kosten", euro(order.costs, 0)]].map(([term, value]) => el("div", {}, el("dt", {}, term), el("dd", {}, value)))),
@@ -384,7 +384,7 @@ function drawReturn(people, estimate) {
   const lines = [["Meerwaarden", "gains"], ["Minderwaarden", "losses"], ["Netto", "net"], ["Vrijgesteld", "exempt"],
     ["Belastbaar", "taxable"], ["Belasting (10%)", "tax"]];
   return el("div", { class: "scroll" }, el("table", {},
-    el("thead", {}, el("tr", {}, el("th", {}, estimate ? "Raming als je het advies uitvoert" : "Verkocht in 2026"), ...people.map((p) => el("th", { class: "num" }, p.name)))),
+    el("thead", {}, el("tr", {}, el("th", {}, estimate ? "Raming als je deze orders uitvoert" : "Verkocht in 2026"), ...people.map((p) => el("th", { class: "num" }, p.name)))),
     el("tbody", {}, ...lines.map(([label, key]) => el("tr", {}, el("td", {}, label),
       ...people.map((p) => el("td", { class: "num" }, euro(p.after[key]))))))));
 }
@@ -396,7 +396,7 @@ function table(headers, rows) {
 }
 const drawSales = (sales) => table(["Effect", "Rekening", "Datum", "Aantal", "Koers", "Meerwaarde"], sales.map((s) =>
   [s.name, s.account_label, s.date.split("-").reverse().join("/"), units(s.quantity), euro(s.price, 4), euro(s.gain)]));
-const drawPositions = (positions) => table(["Effect", "Rekening", "Waarde", "Latente winst", "Deel van de waarde", "Nu verkopen"],
+const drawPositions = (positions) => table(["Effect", "Rekening", "Waarde", "Latente winst", "Deel van de waarde", "Verkoop in de berekening"],
   positions.map((p) => [p.name, p.account_label, euro(p.value, 0), euro(p.gain, 0), `${format(p.gain_share * 100, 1)}%`, units(p.sell)]));
 
 function download() {

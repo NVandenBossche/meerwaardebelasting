@@ -1,4 +1,4 @@
-"""Voegt rekeningen, koersen en regels samen tot één advies met uitleg."""
+"""Voegt rekeningen, koersen en regels samen tot één berekening met uitleg."""
 import csv
 import io
 from datetime import date
@@ -220,19 +220,19 @@ def _summary(plan: Plan, closed: bool) -> str:
         return "2026 is voorbij: winst vastklikken voor dat jaar kan niet meer. Hieronder staan je bedragen voor de aangifte."
     if not plan.orders:
         if any(a.taxable > 0 for a in plan.before):
-            return ("Er is al meer winst gerealiseerd dan de vrijstelling. Nog winst nemen heeft geen zin. Een positie met "
-                    "verlies die je toch al kwijt wilt, verkoop je het best nog vóór 31 december: dat verlaagt de belasting.")
-        return "Geen verkoop nodig: de kosten zijn hoger dan het voordeel, of er is geen winst om vast te klikken."
+            return ("Er is al meer winst gerealiseerd dan de vrijstelling. Nog winst vastklikken bespaart niets. Een positie "
+                    "met verlies die je toch al kwijt wilt, verlaagt de belasting als je ze nog vóór 31 december verkoopt.")
+        return "Geen orders: de kosten zijn hoger dan het voordeel, of er is geen winst om vast te klikken."
     winners, losers = [o for o in plan.orders if o.gain >= 0], [o for o in plan.orders if o.gain < 0]
     total = lambda values: sum(values, Decimal(0))
     text = ""
     if losers:
         less_tax = total(a.tax for a in plan.before) - total(a.tax for a in plan.after)
-        text = (f"Neem nog dit jaar {euro(-total(o.gain for o in losers), 0)} verlies. Dat verlaagt je belasting met "
+        text = (f"{euro(-total(o.gain for o in losers), 0)} verlies nemen in 2026 verlaagt je belasting met "
                 f"{euro(less_tax, 0)} en kost ongeveer {euro(total(o.costs for o in losers), 0)}. Let op: koop je terug, dan "
                 "ligt je nieuwe aankoopprijs lager en kan je later meer winst hebben. ")
     if winners:
-        text += (f"Klik {euro(total(o.gain for o in winners), 0)} winst belastingvrij vast. Dat kost ongeveer "
+        text += (f"{euro(total(o.gain for o in winners), 0)} winst belastingvrij vastklikken kost ongeveer "
                  f"{euro(total(o.costs for o in winners), 0)} en bespaart later tot "
                  f"{euro(total(o.locked for o in winners) * YEAR_2026.rate, 0)}. ")
     if not plan.proven:

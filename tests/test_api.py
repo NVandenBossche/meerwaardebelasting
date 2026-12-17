@@ -1,4 +1,4 @@
-"""Van bestand tot advies, via de webserver. Alle gegevens zijn verzonnen."""
+"""Van bestand tot berekening, via de webserver. Alle gegevens zijn verzonnen."""
 import csv
 import io
 from datetime import date
@@ -31,7 +31,7 @@ def upload(client, *files):
 
 
 def advise(client, accounts, prices, **extra):
-    return client.post("/api/advies", json={"accounts": accounts, "prices": prices, **extra}).json()
+    return client.post("/api/berekening", json={"accounts": accounts, "prices": prices, **extra}).json()
 
 
 def degiro_case(client, holdings=2000, ownership="gemeenschappelijk"):
@@ -166,7 +166,7 @@ def test_taking_a_loss_above_the_exemption_is_explained_as_such(client):
     result = advise(client, [winner, loser], {**PRICES, "V": {"year_end": 20, "now": 12}})
     assert result["orders"][0]["kind"] == "verlies"
     assert "verlies" in result["summary"] and "€ 200 " in result["summary"]  # van 200 euro belasting naar 0
-    assert "Klik" not in result["summary"]
+    assert "vastklikken" not in result["summary"]
 
 
 def test_an_account_named_after_its_platform_is_not_named_twice(client):
@@ -187,7 +187,7 @@ def test_a_fund_is_recognised_by_its_issuer_when_the_name_omits_etf(client):
 
 def test_headline_rounds_to_whole_euros(client):
     summary = advise(client, [degiro_case(client)], PRICES)["summary"]
-    assert "€ 10.000 winst" in summary
+    assert summary.startswith("€ 10.000 winst belastingvrij vastklikken kost")  # een berekening, geen opdracht
     assert "," not in summary  # kosten zijn een schatting, dus geen centen
 
 

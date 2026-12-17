@@ -54,7 +54,7 @@ def create_app() -> FastAPI:
             found = {i.key: lookup(i, http, request.expected.get(i.key), request.early.get(i.key)) for i in request.instruments}
         return {key: quote for key, quote in found.items() if quote}
 
-    @app.post("/api/advies")
+    @app.post("/api/berekening")
     def advice(request: Request) -> dict:
         return advise(request)
 

@@ -8,9 +8,10 @@ Deze toepassing berekent voor je hele gezin welke winst je nog vóór 31 decembe
 verkoopt, op welke rekening, hoeveel stuks, wat het kost en wat je daarna moet aangeven. Ze draait volledig op je eigen
 computer.
 
-![Voorbeeld van het advies, met fictieve cijfers](docs/voorbeeld-advies.png)
+![Voorbeeld van de berekening, met fictieve cijfers](docs/voorbeeld.png)
 
-> Dit is een hulpmiddel, geen fiscaal advies. Controleer de cijfers en vraag bij twijfel raad aan een fiscalist.
+> Dit is een berekening op basis van je eigen gegevens en aannames, geen beleggingsadvies en geen fiscaal advies. Je beslist zelf
+> of je een order plaatst. Controleer de cijfers en vraag bij twijfel raad aan een fiscalist.
 
 ## Starten
 
@@ -21,7 +22,7 @@ git clone https://github.com/woutervanranst/meerwaardebelasting.git && cd meerwa
 uv run meerwaarde
 ```
 
-Je browser opent op <http://127.0.0.1:8026>. Sleep je exports op de pagina en vul aan wat ontbreekt; het advies past zich
+Je browser opent op <http://127.0.0.1:8026>. Sleep je exports op de pagina en vul aan wat ontbreekt; de berekening past zich
 meteen aan. Eerst eens proberen? Gebruik de verzonnen bestanden in [`voorbeelden/`](voorbeelden) en vul bij
 DEGIRO 120 stuks in.
 
@@ -48,12 +49,12 @@ effect op die dag. De toepassing zoekt die op en je kunt ze aanpassen.
 Verkoop je een fonds met winst en koop je het meteen terug, dan blijf je belegd maar ligt je nieuwe aankoopprijs hoger.
 Over de winst tot die koers betaal je later geen belasting meer. Dat kost wel twee keer beurstaks, makelaarskosten en
 spread. Het loont dus **alleen als je verwacht later in één jaar meer winst te nemen dan je vrijstelling**. Verkoop je later
-rustig gespreid, dan bespaar je niets en ben je de kosten kwijt. Daarom toont het advies vanaf welke kans het loont.
+rustig gespreid, dan bespaar je niets en ben je de kosten kwijt. Daarom toont de berekening vanaf welke kans het loont.
 
 ```mermaid
 flowchart TD
     A["Begin december: verzamel de exports<br/>van beide partners"] --> B{"Normaal beheer van privévermogen,<br/>zonder bijzonder regime?"}
-    B -- "Nee of onzeker" --> Z["Niet optimaliseren.<br/>Vraag advies"]
+    B -- "Nee of onzeker" --> Z["Niet optimaliseren.<br/>Vraag raad aan een fiscalist"]
     B -- "Ja" --> C["Winst per verkoop: FIFO per effectenrekening.<br/>Aankoopprijs = slotkoers 31/12/2025,<br/>of de echte prijs als je kocht vanaf 2026"]
     C --> D{"Van wie is de rekening?"}
     D -- "Gemeenschappelijk" --> E["Elk de helft,<br/>op wiens naam ze ook staat"]
@@ -108,7 +109,7 @@ BUX en Saxo België aanrekenden. Kent ze het niet, dan neemt ze 0,12% aan voor e
 
 Saxo België, DEGIRO en BUX houden de beurstaks zelf in. In de rapporten van Saxo Nederland staat geen beurstaks: kijk dat na op je
 borderel. Wordt ze niet ingehouden, dan geef je ze zelf aan en betaal je ze uiterlijk op de laatste werkdag van de tweede maand
-na de verrichting. De toepassing toont het bedrag en de datum voor de voorgestelde orders, niet voor je vroegere verrichtingen.
+na de verrichting. De toepassing toont het bedrag en de datum voor de berekende orders, niet voor je vroegere verrichtingen.
 
 ## Het model
 
