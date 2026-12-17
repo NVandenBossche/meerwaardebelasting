@@ -83,6 +83,7 @@ class Plan:
     lost_supplement: Decimal  # waarde van de extra vrijstelling die je volgend jaar misloopt
     value: Decimal  # waarde van de doelfunctie
     break_even: Decimal | None  # kans vanaf waar de verrichting loont
+    proven: bool  # False: de tijd was op voor bewezen was dat er niets beters bestaat
 
 
 Realised = list[tuple[Ownership, Decimal]]
@@ -91,11 +92,11 @@ Realised = list[tuple[Ownership, Decimal]]
 def optimise(candidates: list[Candidate], realised: Realised, settings: Settings = Settings(),
              year: TaxYear = YEAR_2026) -> Plan:
     candidates = [c for c in candidates if c.price > 0 and sum(lot.quantity for lot in c.lots) >= 1]
-    quantities = _solve(candidates, realised, settings, year) if candidates else []
-    return _evaluate(candidates, quantities, realised, settings, year)
+    quantities, proven = _solve(candidates, realised, settings, year) if candidates else ([], True)
+    return _evaluate(candidates, quantities, realised, settings, year, proven)
 
 
-def _solve(candidates, realised, settings, year) -> list[int]:
+def _solve(candidates, realised, settings, year) -> tuple[list[int], bool]:
     model = cp_model.CpModel()
     scale = UNITS * MONEY * 2  # alle bedragen in deze eenheid; x2 omdat een aandeel 1/2 kan zijn
 
@@ -164,14 +165,14 @@ def _solve(candidates, realised, settings, year) -> list[int]:
     status = solver.solve(model)
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         raise RuntimeError(f"De solver vond geen oplossing ({solver.status_name(status)}).")
-    return [solver.value(q) for q in quantities]
+    return [solver.value(q) for q in quantities], status == cp_model.OPTIMAL
 
 
 def _per_unit(gain: Decimal, share: Decimal) -> int:
     return int((gain * share * MONEY * 2).to_integral_value(ROUND_CEILING))
 
 
-def _evaluate(candidates, quantities, realised, settings, year) -> Plan:
+def _evaluate(candidates, quantities, realised, settings, year, proven) -> Plan:
     orders, results = [], list(realised)
     for c, quantity in zip(candidates, quantities):
         if not quantity:
@@ -195,4 +196,4 @@ def _evaluate(candidates, quantities, realised, settings, year) -> Plan:
     extra_tax = tax - sum(a.tax for a in before)
     value = settings.likelihood * (saving + supplement[1] * year.rate) - costs - tax
     break_even = (costs + extra_tax) / (saving - lost) if orders and saving > lost else None
-    return Plan(orders, before, after, costs, saving.quantize(CENT), lost.quantize(CENT), value, break_even)
+    return Plan(orders, before, after, costs, saving.quantize(CENT), lost.quantize(CENT), value, break_even, proven)

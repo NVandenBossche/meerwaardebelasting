@@ -203,13 +203,21 @@ def _summary(plan: Plan, closed: bool) -> str:
             return ("Er is al meer winst gerealiseerd dan de vrijstelling. Nog winst nemen heeft geen zin. Een positie met "
                     "verlies die je toch al kwijt wilt, verkoop je het best nog vóór 31 december: dat verlaagt de belasting.")
         return "Geen verkoop nodig: de kosten zijn hoger dan het voordeel, of er is geen winst om vast te klikken."
-    less_tax = sum((a.tax for a in plan.before), Decimal(0)) - sum((a.tax for a in plan.after), Decimal(0))
-    if less_tax > 0:
-        return (f"Neem nog dit jaar {euro(-sum((o.gain for o in plan.orders), Decimal(0)), 0)} verlies. Dat verlaagt je "
-                f"belasting met {euro(less_tax, 0)} en kost ongeveer {euro(plan.costs, 0)}. Let op: koop je terug, dan ligt je "
-                "nieuwe aankoopprijs lager en kan je later meer winst hebben.")
-    return (f"Klik {euro(sum((o.gain for o in plan.orders), Decimal(0)), 0)} winst belastingvrij vast. "
-            f"Dat kost ongeveer {euro(plan.costs, 0)} en bespaart later tot {euro(plan.saving, 0)}.")
+    winners, losers = [o for o in plan.orders if o.gain >= 0], [o for o in plan.orders if o.gain < 0]
+    total = lambda values: sum(values, Decimal(0))
+    text = ""
+    if losers:
+        less_tax = total(a.tax for a in plan.before) - total(a.tax for a in plan.after)
+        text = (f"Neem nog dit jaar {euro(-total(o.gain for o in losers), 0)} verlies. Dat verlaagt je belasting met "
+                f"{euro(less_tax, 0)} en kost ongeveer {euro(total(o.costs for o in losers), 0)}. Let op: koop je terug, dan "
+                "ligt je nieuwe aankoopprijs lager en kan je later meer winst hebben. ")
+    if winners:
+        text += (f"Klik {euro(total(o.gain for o in winners), 0)} winst belastingvrij vast. Dat kost ongeveer "
+                 f"{euro(total(o.costs for o in winners), 0)} en bespaart later tot "
+                 f"{euro(total(o.locked for o in winners) * YEAR_2026.rate, 0)}. ")
+    if not plan.proven:
+        text += "De berekening is na 20 seconden gestopt: misschien bestaat er een nog iets beter plan."
+    return text.strip()
 
 
 def _positions(candidates, plan, accounts, settings) -> list[dict]:

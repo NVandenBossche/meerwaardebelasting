@@ -6,6 +6,7 @@ from functools import partial
 
 import pytest
 from fastapi.testclient import TestClient
+from ortools.sat.python import cp_model
 
 from fakes import bux_csv, degiro_pdf, saxo_pdf, saxo_portfolio_pdf
 from meerwaarde.advice import advise as real_advise
@@ -199,3 +200,23 @@ def test_explanation_says_when_a_higher_historical_price_is_lost(client):
     # 2.857 x 7 = 19.999 winst, min 10 x 2 omdat de aankoopprijs van 17 na de terugkoop niet meer telt
     assert "€ 1.997,90" in order["why"][-2]
     assert "vervalt" in order["why"][-1] and "€ 17,0000" in order["why"][-1]
+
+
+def test_headline_separates_profit_and_loss_of_different_partners(client):
+    seller = degiro_case(client, holdings=0, ownership="partner_a")
+    seller["trades"][0]["quantity"] = -3000  # 12.000 euro winst voor A: 2.000 belastbaar
+    loser = {**seller, "id": "verlies", "label": "Verlies", "trades": [], "holdings": {"V": 1000},
+             "instruments": {"V": {"key": "V", "name": "Verliezer ETF"}}}
+    winner = {**degiro_case(client, ownership="partner_b"), "id": "winst", "label": "Winst", "trades": []}
+    result = advise(client, [seller, loser, winner], {**PRICES, "V": {"year_end": 20, "now": 12}},
+                    settings={**EXACT, "likelihood": 0.5})
+    assert {o["kind"] for o in result["orders"]} == {"winst", "verlies"}
+    assert "€ 2.000 verlies" in result["summary"] and "belasting met € 200" in result["summary"]
+    assert "€ 10.000 winst" in result["summary"] and "tot € 1.000" in result["summary"]
+
+
+def test_a_plan_that_is_not_proven_optimal_says_so(client, monkeypatch):
+    solve = cp_model.CpSolver.solve
+    assert "gestopt" not in advise(client, [degiro_case(client)], PRICES)["summary"]
+    monkeypatch.setattr(cp_model.CpSolver, "solve", lambda self, model: solve(self, model) and cp_model.FEASIBLE)
+    assert "gestopt" in advise(client, [degiro_case(client)], PRICES)["summary"]
