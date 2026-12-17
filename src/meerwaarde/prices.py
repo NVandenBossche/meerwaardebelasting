@@ -5,6 +5,7 @@ De koersen zijn al omgerekend naar het huidige aantal stuks, dus na eventuele sp
 """
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from statistics import median
 
 import httpx
 from pydantic import BaseModel, Field
@@ -76,6 +77,9 @@ def _chart(symbol: str, client: httpx.Client):
     except (KeyError, IndexError, TypeError):
         return None
     before = [c for day, c in closes if day <= PHOTO_DATE]
+    around = [c for day, c in closes if abs((day - PHOTO_DATE).days) <= 10]
+    if before and abs(before[-1] - median(around)) > median(around) * 0.25:
+        before = []  # foute dagkoers in de bron: liever geen koers dan een verkeerde
     now = result["meta"].get("regularMarketPrice")
     splits = [Split(date=_day(s["date"]), ratio=Decimal(str(s["numerator"])) / Decimal(str(s["denominator"])))
               for s in (result.get("events") or {}).get("splits", {}).values()]

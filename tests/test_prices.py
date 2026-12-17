@@ -78,3 +78,10 @@ def test_no_network_gives_no_price_instead_of_a_crash():
         raise httpx.ConnectError("geen internet")
     assert lookup(Instrument(key="X", name="Fonds", symbol="VBLD:xpar"),
                   httpx.Client(transport=httpx.MockTransport(broken))) is None
+
+
+def test_implausible_year_end_close_is_left_blank():
+    # kwam echt voor: één foute dagkoers in de bron
+    closes = {"2025-12-29": 56.0, "2025-12-30": 56.5, "2025-12-31": 18.8, "2026-01-02": 56.8, "2026-01-05": 57.0}
+    quote = lookup(Instrument(key="X", name="Fonds", symbol="VBLD:xams"), client({"VBLD.AS": chart("EUR", closes, 35.2)}))
+    assert (quote.year_end, quote.now) == (None, D("35.2"))
