@@ -79,6 +79,16 @@ def test_split_is_reported_because_the_ratio_is_missing():
     assert read([WORLD], [split]).split_dates == {"IE00TEST0001": date(2026, 2, 23)}
 
 
+def test_units_from_a_split_are_not_seen_as_received_units():
+    # 10 gekocht, daarna 25 voor 1: de 240 extra stukken komen uit de splitsing en niet uit een afsplitsing
+    name = "Voorbeeld Groei\nUCITS ETF"
+    position = (name, "IE00TEST0003", "VBG:xpar", "EUR", "10-feb-2026", "250", "1,0000", "40,0000", "44,0000")
+    split = ("23-feb-2026", "ETF", name, "EUR", "Stock split", "-", "0,000", "-", "0,00", "0")
+    account = read([position], [split, buy(name, "10", "1.000,000", "-10.000,00", day="10-feb-2026")])
+    assert [(t.quantity, t.price) for t in account.trades] == [(10, 1000)]
+    assert account.warnings == []
+
+
 def test_units_received_from_a_spin_off_are_not_seen_as_old_holdings():
     received = ("Dochter Inc.", "US00TEST0002", "DOC:xnas", "USD", "10-aug-2026", "3", "0,9000", "40,00", "30,00")
     account = read([received])

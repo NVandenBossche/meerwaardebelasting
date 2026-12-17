@@ -146,6 +146,8 @@ def _price(row) -> Decimal:
 def _add_received_units(account: Account, received) -> None:
     """Stukken die in 2026 binnenkwamen zonder aankoop, bv. na een afsplitsing."""
     for key, lots in received.items():
+        if key in account.split_dates:
+            continue  # de extra stukken komen uit de splitsing
         bought = sum((t.quantity for t in account.trades if t.instrument == key), Decimal(0))
         missing = account.holdings[key] - bought
         if missing > 0 and all(opened.year >= 2026 and not merged for opened, _, merged in lots):
