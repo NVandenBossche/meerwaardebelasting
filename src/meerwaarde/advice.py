@@ -1,6 +1,7 @@
 """Voegt rekeningen, koersen en regels samen tot één advies met uitleg."""
 import csv
 import io
+import re
 from datetime import date
 from decimal import Decimal
 
@@ -19,7 +20,8 @@ DEFAULT_FEES = {
     "Saxo NL": (Decimal(0), Decimal("0.0005")),
 }
 FOREIGN = ("DEGIRO", "BUX", "Saxo NL")
-DEFAULT_TOB = Decimal("0.0035")
+DEFAULT_TOB = Decimal("0.0035")  # aandelen, turbo's en al de rest
+FUND_TOB = Decimal("0.0012")  # ETF's uit de EER die niet in België geregistreerd zijn
 
 # Vul aan zodra de FOD Financiën de aangifte voor dat aanslagjaar publiceert: {2027: {"netto": "1234-56"}}
 RETURN_CODES: dict[int, dict[str, str]] = {}
@@ -63,10 +65,9 @@ def advise(request: Request, today: date | None = None) -> dict:
         for key, lots in ledger.lots.items():
             if lots:
                 price = request.prices[key]
-                tob = price.tob if price.tob is not None else account.instruments[key].tob
                 candidates.append(Candidate(
                     account.id, key, account.ownership, price.now, lots,
-                    DEFAULT_TOB if tob is None else tob,
+                    _tob(key, price, request.accounts),
                     fixed if account.fixed_fee is None else account.fixed_fee,
                     percent if account.percent_fee is None else account.percent_fee))
         realised += [(account.ownership, sale.gain) for sale in ledger.sales]
@@ -89,6 +90,16 @@ def advise(request: Request, today: date | None = None) -> dict:
         "tax_return": _tax_return(request.accounts),
         "evidence_csv": _evidence(ledgers),
     }
+
+
+def _tob(key: str, price: Price, accounts: list[OwnedAccount]) -> Decimal:
+    """Ingevuld tarief, anders wat een platform zelf aanrekende, anders afgeleid uit de naam."""
+    same = [account.instruments[key] for account in accounts if key in account.instruments]
+    known = [rate for rate in (price.tob, *(i.tob for i in same)) if rate is not None]
+    if known:
+        return known[0]
+    is_fund = any(re.search(r"\b(ETF|UCITS)\b", i.name, re.I) for i in same)
+    return FUND_TOB if is_fund else DEFAULT_TOB
 
 
 def _replay_all(request: Request) -> tuple[list[tuple[OwnedAccount, Ledger]], list[str]]:
@@ -174,7 +185,7 @@ def _positions(candidates, plan, accounts, settings) -> list[dict]:
         rows.append({
             "account_label": f"{accounts[c.account].platform} – {accounts[c.account].label}",
             "name": accounts[c.account].instruments[c.instrument].name, "quantity": quantity, "value": value,
-            "gain": gain, "gain_share": gain / value if value else Decimal(0),
+            "tob": c.tob, "gain": gain, "gain_share": gain / value if value else Decimal(0),
             "sell": chosen.get((c.account, c.instrument), 0)})
     return sorted(rows, key=lambda r: -r["gain"])
 

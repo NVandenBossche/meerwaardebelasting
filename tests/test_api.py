@@ -113,3 +113,13 @@ def test_prices_endpoint_returns_quotes_per_key(client, monkeypatch):
 def test_other_websites_cannot_reach_the_local_server():
     foreign = TestClient(web.create_app(), base_url="http://kwaadaardig.example")
     assert foreign.get("/").status_code == 400
+
+
+def test_stock_exchange_tax_is_taken_from_the_name_or_another_account(client):
+    # DEGIRO toont geen beurstaks; een ETF betaalt 0,12% en geen 0,35%
+    assert advise(client, [degiro_case(client)], PRICES)["positions"][0]["tob"] == "0.0012"
+    account = degiro_case(client)
+    account["instruments"][KEY]["name"] = "Zonder Aanduiding"
+    other = {**account, "id": "bux", "platform": "BUX", "trades": [], "holdings": {KEY: 1},
+             "instruments": {KEY: {**account["instruments"][KEY], "tob": "0.0132"}}}
+    assert {p["tob"] for p in advise(client, [account, other], PRICES)["positions"]} == {"0.0132"}
