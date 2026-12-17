@@ -64,8 +64,11 @@ function merge(account) {
   if (!account.holdings_known) {
     if (state.accounts.some((a) => a.platform === account.platform && a.original === same))
       return [{ level: "info", text: `${account.platform}: dit bestand had je al toegevoegd.` }];
-    const number = state.accounts.filter((a) => a.platform === account.platform).length + 1;
-    if (number > 1) { account.id += ` ${number}`; account.label += ` ${number}`; }
+    // Het eerste vrije nummer, ook als je tussendoor een rekening verwijderde.
+    const numbered = (n) => n > 1 ? ` ${n}` : "";
+    let number = 1;
+    while (state.accounts.some((a) => a.id === account.id + numbered(number))) number++;
+    account.id += numbered(number); account.label += numbered(number);
   }
   account.original = same;
   account.ownership = "gemeenschappelijk";
