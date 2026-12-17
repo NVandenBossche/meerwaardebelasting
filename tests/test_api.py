@@ -153,3 +153,12 @@ def test_an_account_named_after_its_platform_is_not_named_twice(client):
     assert {p["account_label"] for p in result["positions"]} == {"DEGIRO"}
     other = {**degiro_case(client), "platform": "Saxo BE", "label": "Spaarpot"}
     assert {p["account_label"] for p in advise(client, [other], PRICES)["positions"]} == {"Saxo BE – Spaarpot"}
+
+
+def test_a_fund_is_recognised_by_its_issuer_when_the_name_omits_etf(client):
+    # DEGIRO schrijft "ISHARES CORE S&P 500", zonder ETF of UCITS
+    account = degiro_case(client)
+    account["instruments"][KEY]["name"] = "ISHARES CORE S&P 500"
+    assert advise(client, [account], PRICES)["positions"][0]["tob"] == "0.0012"
+    account["instruments"][KEY]["name"] = "Invesco Ltd"  # een aandeel
+    assert advise(client, [account], PRICES)["positions"][0]["tob"] == "0.0035"

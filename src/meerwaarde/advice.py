@@ -21,6 +21,8 @@ DEFAULT_FEES = {
 }
 FOREIGN = ("DEGIRO", "BUX", "Saxo NL")
 DEFAULT_TOB = Decimal("0.0035")  # aandelen, turbo's en al de rest
+# Uitgevers die enkel fondsen hebben; DEGIRO laat "ETF" soms weg uit de naam.
+FUND_NAME = re.compile(r"\b(ETF|UCITS|ISHARES|VANGUARD|SPDR|XTRACKERS|LYXOR|VANECK)\b", re.I)
 FUND_TOB = Decimal("0.0012")  # ETF's uit de EER die niet in België geregistreerd zijn
 
 # Vul aan zodra de FOD Financiën de aangifte voor dat aanslagjaar publiceert: {2027: {"netto": "1234-56"}}
@@ -99,7 +101,7 @@ def _tob(key: str, price: Price, accounts: list[OwnedAccount]) -> Decimal:
     known = [rate for rate in (price.tob, *(i.tob for i in same)) if rate is not None]
     if known:
         return known[0]
-    is_fund = any(re.search(r"\b(ETF|UCITS)\b", i.name, re.I) for i in same)
+    is_fund = any(FUND_NAME.search(i.name) for i in same)
     return FUND_TOB if is_fund else DEFAULT_TOB
 
 
