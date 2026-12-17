@@ -89,7 +89,8 @@ Wat hier anders is dan in de meeste schema's die je online vindt:
   levert niets op. Een turbo die waardeloos afloopt, telt ook als verlies.
 - **Kosten en beurstaks zijn niet aftrekbaar.**
 - **Een hogere aankoopprijs van vóór 2026 vervalt als je verkoopt.** Die mag je tot eind 2030 gebruiken, maar niet meer voor
-  stukken die je verkocht en terugkocht. De toepassing trekt dat af van het voordeel.
+  stukken die je verkocht en terugkocht. De toepassing trekt dat af van het voordeel. Vul het gemiddelde per persoon in, over al
+  je rekeningen samen.
 - **Alleen Belgische banken** houden de meerwaardebelasting in of melden ze aan de fiscus. Bij DEGIRO, BUX en Saxo Nederland doe
   je dat zelf.
 
@@ -123,10 +124,12 @@ na de verrichting. De toepassing toont het bedrag en de datum voor de berekende 
 
 Beide partners zitten in één model, dus het resultaat is het optimum voor het gezin en niet per persoon. Dat optimum geldt voor
 2026 en voor de aannames hieronder. Het is geen plan over meerdere jaren: wat je later bespaart, hangt af van wanneer en aan welke
-koers je dan verkoopt. Vindt de solver binnen 20 seconden geen bewezen optimum, dan staat dat bij het resultaat.
+koers je dan verkoopt. Het model rekent ook geen rente: de kosten betaal je nu, de besparing komt misschien pas over vele jaren.
+Ligt je verkoop nog ver weg, zet de kans dan lager. Vindt de solver binnen 20 seconden geen bewezen optimum, dan staat dat bij het
+resultaat.
 
-Het resultaat wordt daarna exact herrekend buiten de solver. De tests vergelijken de solver met een berekening die alle combinaties
-probeert.
+Het resultaat wordt daarna exact herrekend buiten de solver. Een plan dat slechter is dan niets doen, wordt niet getoond. De tests
+vergelijken de solver met een berekening die alle combinaties probeert.
 
 De kans (75%), de koersmarge (0,5%), de spread (0,05%) en de kosten per order zijn schattingen. Je past ze aan op de pagina.
 
@@ -148,7 +151,7 @@ De kans (75%), de koersmarge (0,5%), de spread (0,05%) en de kosten per order zi
 | Een aankoopprijs die je niet kunt bewijzen, telt als nul | rn. 148 |
 | Effecten van vóór 2026: waarde op 31/12/2025, voor beursgenoteerde effecten de slotkoers | rn. 156-158 |
 | Vreemde munt: wisselkoers bij aankoop, bij verkoop en op 31/12/2025 | rn. 129, 166 |
-| Tot eind 2030 mag je een hogere historische aankoopprijs gebruiken, maar niet om verlies te maken | rn. 167-168 |
+| Tot eind 2030 mag je een hogere historische aankoopprijs gebruiken, maar niet om verlies te maken. Het gemiddelde telt, per belastingplichtige | rn. 167-168 |
 | Verlies telt enkel in hetzelfde jaar, bij dezelfde persoon en in dezelfde categorie | rn. 174 |
 | Beurstaks: plafonds, aangifte en uiterste datum | [FOD Financiën](https://financien.belgium.be/nl/experten_partners/investeerders/taks-op-beursverrichtingen) |
 | Beurstaks: welk tarief voor welk fonds | [Test-Aankoop](https://www.test-aankoop.be/invest/beleggen/fiscaliteit-and-rechten/dossiers/beurstaks-tob/beurstaks-etf-tob-belgie), geen officiële bron |
@@ -187,6 +190,10 @@ tot die dag. Je ziet dan de bedragen tegen de koersen waaraan je echt verkocht h
   roerende voorheffing van art. 19bis vallen.
 - De aangifte zelf invullen: je krijgt de bedragen, maar [de vakken en codes zijn nog niet bekend](#je-aangifte-in-2027).
 - Een effectenrekening van een minderjarig kind meerekenen. Het kind is dan zelf belastingplichtig, met een eigen vrijstelling.
+- Een aandelensplitsing bij DEGIRO of BUX herkennen zonder koersbron. Vindt de toepassing geen koers en was er in 2026 een splitsing,
+  dan klopt de winst van dat effect niet. Kijk altijd na of het berekende aantal op 31/12/2025 juist is.
+- Een afgelopen turbo bij Saxo juist berekenen als je die deels vóór 2026 kocht. Het rapport toont niet hoeveel stuks afliepen; je
+  krijgt daar een melding van.
 - De opzoeking van koersen garanderen. Yahoo Finance is geen officiële bron en bevat soms fouten. Onwaarschijnlijke
   jaareindekoersen laat de toepassing leeg, zodat je ze zelf invult.
 
