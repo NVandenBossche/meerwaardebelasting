@@ -1,1 +1,87 @@
-<!doctype html><title>Meerwaardebelasting</title>
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meerwaardebelasting 2026</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>Meerwaardebelasting 2026</h1>
+  <p>Benut de vrijstelling van je gezin vóór 31 december. Je bestanden blijven op deze computer. Alleen de ISIN, naam of
+    beurscode van een effect gaat naar Yahoo Finance om de koers op te zoeken.</p>
+</header>
+
+<main>
+  <section aria-labelledby="t-gezin">
+    <h2 id="t-gezin">1. Gezin</h2>
+    <div class="row">
+      <label>Situatie
+        <select id="situation">
+          <option value="couple">Gehuwd of wettelijk samenwonend</option>
+          <option value="single">Alleenstaand</option>
+        </select>
+      </label>
+      <label>Partner A <input id="name-a" value="Partner A" autocomplete="off"></label>
+      <label class="couple-only">Partner B <input id="name-b" value="Partner B" autocomplete="off"></label>
+    </div>
+  </section>
+
+  <section aria-labelledby="t-files">
+    <h2 id="t-files">2. Bestanden</h2>
+    <label id="drop" class="drop" tabindex="0">
+      <input id="files" type="file" multiple accept=".pdf,.csv">
+      <strong>Sleep je exports hierheen</strong>
+      <span>of klik om te kiezen. Neem telkens 1 januari 2026 tot vandaag, van alle rekeningen van jullie allebei.</span>
+    </label>
+    <details>
+      <summary>Welke export heb ik nodig?</summary>
+      <ul>
+        <li><b>Saxo België of Nederland:</b> het Transactie- en saldorapport (pdf), één per rekening.</li>
+        <li><b>DEGIRO:</b> het overzicht Transacties (pdf).</li>
+        <li><b>BUX:</b> de transaction history (csv).</li>
+      </ul>
+      <p>DEGIRO en BUX zetten je huidige aantallen niet in het bestand. Die vul je hieronder in; je vindt ze in de app.</p>
+    </details>
+    <div id="messages" role="status"></div>
+  </section>
+
+  <section id="s-accounts" hidden aria-labelledby="t-accounts">
+    <h2 id="t-accounts">3. Rekeningen</h2>
+    <div id="accounts"></div>
+  </section>
+
+  <section id="s-prices" hidden aria-labelledby="t-prices">
+    <h2 id="t-prices">4. Koersen</h2>
+    <p class="hint">In euro per stuk. Yahoo is geen officiële bron: vergelijk de koersen even met die van je bank.</p>
+    <div class="scroll"><table id="prices"></table></div>
+    <button id="refresh" type="button">Koersen vernieuwen</button>
+    <span id="price-status" role="status"></span>
+  </section>
+
+  <section id="s-advice" hidden aria-labelledby="t-advice">
+    <h2 id="t-advice">5. Advies</h2>
+    <div id="advice" aria-live="polite"></div>
+    <details id="settings">
+      <summary>Aannames aanpassen</summary>
+      <div class="row">
+        <label>Kans dat je deze winst later wél belast zou zien
+          <span class="range"><input id="likelihood" type="range" min="0" max="100" step="5" value="75"><output id="likelihood-out">75%</output></span>
+        </label>
+        <label>Koersmarge tot de uitvoering (%) <input id="margin" inputmode="decimal" value="0,5" size="5"></label>
+        <label>Spread per verrichting (%) <input id="spread" inputmode="decimal" value="0,05" size="5"></label>
+        <label>Een order moet minstens opleveren (€) <input id="effort" inputmode="decimal" value="10" size="5"></label>
+      </div>
+      <p class="hint">Verkoop je later nooit voor meer dan € 10.000 winst per persoon per jaar, dan bespaart winst vastklikken niets.
+        Zet de kans dan laag.</p>
+    </details>
+  </section>
+</main>
+
+<footer>
+  <p>Hulpmiddel, geen fiscaal advies. De regels komen uit de wet van 6 april 2026 en circulaire 2026/C/74.</p>
+</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>
