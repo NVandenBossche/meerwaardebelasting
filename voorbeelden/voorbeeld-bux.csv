@@ -1,0 +1,11 @@
+Transaction Time (CET),Transaction Category,Transaction Type,Transfer Type,Transaction Amount,Transaction Currency,Cash Balance Amount,Asset Id,Asset Name,Asset Quantity,Asset Price,Asset Currency,Currency Pair,Exchange Rate,Profit And Loss Amount,Profit And Loss Currency,Dividend Currency,Dividend Gross Amount,Dividend Net Amount,Dividend Tax Amount,Transaction Description
+2026-01-01 10:00:00.000000,deposits,Sepa Deposit,CASH_CREDIT,1000.0,EUR,,,,,,,,,,,,,,,
+2026-01-05 10:00:00.000000,trades,Buy Trade,CASH_DEBIT,-252.0,EUR,,IE00B4ND3602,iShares Physical Gold,3.5,72,EUR,,,,,,,,,Order Partial Id: order-0 - 1
+2026-01-05 10:00:00.000000,tax,Tob,CASH_DEBIT,-0.3,EUR,,IE00B4ND3602,iShares Physical Gold,,,,,,,,,,,,
+2026-01-05 10:00:00.000000,trades,Buy Trade,ASSET_TRADE_BUY,252.0,EUR,,IE00B4ND3602,iShares Physical Gold,3.5,72,EUR,,,,,,,,,Order Partial Id: order-0 - 1
+2026-04-07 10:00:00.000000,trades,Buy Trade,CASH_DEBIT,-324.0,EUR,,IE00BK5BQT80,Vanguard FTSE All-World,2.25,144,EUR,,,,,,,,,Order Partial Id: order-1 - 1
+2026-04-07 10:00:00.000000,tax,Tob,CASH_DEBIT,-0.39,EUR,,IE00BK5BQT80,Vanguard FTSE All-World,,,,,,,,,,,,
+2026-04-07 10:00:00.000000,trades,Buy Trade,ASSET_TRADE_BUY,324.0,EUR,,IE00BK5BQT80,Vanguard FTSE All-World,2.25,144,EUR,,,,,,,,,Order Partial Id: order-1 - 1
+2026-09-07 10:00:00.000000,trades,Sell Trade,CASH_CREDIT,151.0,EUR,,IE00BK5BQT80,Vanguard FTSE All-World,1,151,EUR,,,,,,,,,Order Partial Id: order-2 - 1
+2026-09-07 10:00:00.000000,tax,Tob,CASH_DEBIT,-0.18,EUR,,IE00BK5BQT80,Vanguard FTSE All-World,,,,,,,,,,,,
+2026-09-07 10:00:00.000000,trades,Sell Trade,ASSET_TRADE_SELL,-151.0,EUR,,IE00BK5BQT80,Vanguard FTSE All-World,1,151,EUR,,,,,,,,,Order Partial Id: order-2 - 1
