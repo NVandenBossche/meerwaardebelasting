@@ -87,7 +87,28 @@ Wat hier anders is dan in de meeste schema's die je online vindt:
 - **Verlies gaat eerst van je winst af**, en dan pas komt de vrijstelling. Verlies nemen terwijl je nog vrijstelling hebt,
   levert niets op. Een turbo die waardeloos afloopt, telt ook als verlies.
 - **Kosten en beurstaks zijn niet aftrekbaar.**
-- **Alleen Belgische banken** houden in of melden aan de fiscus. Bij DEGIRO, BUX en Saxo Nederland doe je alles zelf.
+- **Een hogere aankoopprijs van vóór 2026 vervalt als je verkoopt.** Die mag je tot eind 2030 gebruiken, maar niet meer voor
+  stukken die je verkocht en terugkocht. De toepassing trekt dat af van het voordeel.
+- **Alleen Belgische banken** houden de meerwaardebelasting in of melden ze aan de fiscus. Bij DEGIRO, BUX en Saxo Nederland doe
+  je dat zelf.
+
+### Beurstaks
+
+Je betaalt beurstaks bij de verkoop en nog eens bij de terugkoop. Vaak is dat de grootste kost.
+
+| Tarief | Plafond per verrichting | Voor |
+|---|---|---|
+| 0,12% | € 1.300 | Fondsen uit de EER, behalve de groep hieronder |
+| 1,32% | € 4.000 | Kapitaliserende fondsen die in België geregistreerd zijn |
+| 0,35% | € 1.600 | Aandelen en de meeste andere effecten |
+
+**Kijk het tarief van je fonds na.** Aan 1,32% loont verkopen en terugkopen zelden. De toepassing haalt het tarief uit de kosten die
+BUX en Saxo België aanrekenden. Kent ze het niet, dan neemt ze 0,12% aan voor een fonds, meldt ze dat bij het order en toont ze wat
+1,32% zou kosten.
+
+Saxo België, DEGIRO en BUX houden de beurstaks zelf in. In de rapporten van Saxo Nederland staat geen beurstaks: kijk dat na op je
+borderel. Wordt ze niet ingehouden, dan geef je ze zelf aan en betaal je ze uiterlijk op de laatste werkdag van de tweede maand
+na de verrichting. De toepassing toont het bedrag en de datum voor de voorgestelde orders, niet voor je vroegere verrichtingen.
 
 ## Het model
 
@@ -99,8 +120,12 @@ Wat hier anders is dan in de meeste schema's die je online vindt:
 - **Voorwaarden:** oudste stukken eerst, elke partner binnen de eigen vrijstelling, en een marge voor koersstijging tot aan
   je order.
 
-Beide partners zitten in één model, dus het resultaat is het optimum voor het gezin en niet per persoon. Het resultaat wordt
-daarna exact herrekend buiten de solver. De tests vergelijken de solver met een berekening die alle combinaties probeert.
+Beide partners zitten in één model, dus het resultaat is het optimum voor het gezin en niet per persoon. Dat optimum geldt voor
+2026 en voor de aannames hieronder. Het is geen plan over meerdere jaren: wat je later bespaart, hangt af van wanneer en aan welke
+koers je dan verkoopt. Vindt de solver binnen 20 seconden geen bewezen optimum, dan staat dat bij het resultaat.
+
+Het resultaat wordt daarna exact herrekend buiten de solver. De tests vergelijken de solver met een berekening die alle combinaties
+probeert.
 
 De kans (75%), de koersmarge (0,5%), de spread (0,05%) en de kosten per order zijn schattingen. Je past ze aan op de pagina.
 
@@ -124,6 +149,9 @@ De kans (75%), de koersmarge (0,5%), de spread (0,05%) en de kosten per order zi
 | Vreemde munt: wisselkoers bij aankoop, bij verkoop en op 31/12/2025 | rn. 129, 166 |
 | Tot eind 2030 mag je een hogere historische aankoopprijs gebruiken, maar niet om verlies te maken | rn. 167-168 |
 | Verlies telt enkel in hetzelfde jaar, bij dezelfde persoon en in dezelfde categorie | rn. 174 |
+| Beurstaks: plafonds, aangifte en uiterste datum | [FOD Financiën](https://financien.belgium.be/nl/experten_partners/investeerders/taks-op-beursverrichtingen) |
+| Beurstaks: welk tarief voor welk fonds | [Test-Aankoop](https://www.test-aankoop.be/invest/beleggen/fiscaliteit-and-rechten/dossiers/beurstaks-tob/beurstaks-etf-tob-belgie), geen officiële bron |
+| Beurstaks: wie ze inhoudt | [BUX](https://bux.com/nl/kennis/nieuwsfeatures/belgische-belasting-bij-bux/) zelf; voor DEGIRO [Test-Aankoop](https://www.test-aankoop.be/invest/fiscaliteit-en-wetgeving/belastingheffing/news/2022/12/buitenlandse-brokers-verplichting-trade-republic-bux-mexem) |
 
 **Wat onzeker blijft.** De circulaire zegt niets over meteen terugkopen. Er staat geen wachttijd in, maar ook geen
 uitdrukkelijke goedkeuring. [Decostere](https://www.decostere.be/updates/fiscale-optimalisatie-ingevolge-de-nieuwe-meerwaardebelasting)
@@ -170,7 +198,8 @@ def matches(upload: Upload) -> bool: ...        # herken je dit bestand?
 def read(upload: Upload) -> list[Account]: ...  # vertaal het naar rekeningen met verrichtingen
 ```
 
-De rest van de toepassing verandert niet. Voeg een verzonnen bestand toe in [`tests/fakes.py`](tests/fakes.py), nooit een echte
+De rest van de toepassing verandert niet. Houdt het platform de Belgische beurstaks in, zet het dan ook in `WITHHELD_BY` in
+[`tob.py`](src/meerwaarde/tob.py). Voeg een verzonnen bestand toe in [`tests/fakes.py`](tests/fakes.py), nooit een echte
 export: `.gitignore` en een test houden die tegen.
 
 ```sh
