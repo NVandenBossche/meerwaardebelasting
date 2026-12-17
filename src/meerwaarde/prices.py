@@ -10,7 +10,7 @@ from statistics import median
 import httpx
 from pydantic import BaseModel, Field
 
-from .ledger import PHOTO_DATE
+from .ledger import PHOTO_DATE, split_ratio
 from .models import Instrument, Split
 
 BASE = "https://query1.finance.yahoo.com"
@@ -18,6 +18,13 @@ SUFFIX = {"xpar": ".PA", "xbru": ".BR", "xams": ".AS", "xetr": ".DE", "xmil": ".
           "xhkg": ".HK", "xnys": "", "xnas": "", "xlis": ".LS", "xmad": ".MC", "xswx": ".SW"}
 EURO_LISTINGS = (".AS", ".DE", ".PA", ".BR", ".MI")
 MAX_DEVIATION = Decimal("0.30")  # ten opzichte van de laatst bekende koers in je export
+
+
+class KnownPrice(BaseModel):
+    """Koers uit de export, in stukken van die dag."""
+
+    price: Decimal
+    date: date
 
 
 class Quote(BaseModel):
@@ -31,19 +38,26 @@ def new_client() -> httpx.Client:
     return httpx.Client(timeout=15, headers={"User-Agent": "Mozilla/5.0"})
 
 
-def lookup(instrument: Instrument, client: httpx.Client, expected: Decimal | None = None,
-           early: Decimal | None = None) -> Quote | None:
+def lookup(instrument: Instrument, client: httpx.Client, expected: KnownPrice | None = None,
+           early: KnownPrice | None = None) -> Quote | None:
     """`expected` is de laatst bekende koers uit de export, `early` die van een verrichting in januari 2026."""
     for symbol in _candidates(instrument, client):
         quote = _quote(symbol, client)
         if quote is None:
             continue
-        if expected and quote.now and abs(quote.now - expected) > expected * MAX_DEVIATION:
+        if _deviates(quote.now, expected, quote.splits):
             continue
-        if early and quote.year_end and abs(quote.year_end - early) > early * MAX_DEVIATION:
+        if _deviates(quote.year_end, early, quote.splits):
             quote.year_end = None
         return quote
     return None
+
+
+def _deviates(price: Decimal | None, known: KnownPrice | None, splits: list[Split]) -> bool:
+    if not price or not known:
+        return False
+    reference = known.price / split_ratio(known.date, splits)
+    return abs(price - reference) > reference * MAX_DEVIATION
 
 
 def _candidates(instrument: Instrument, client: httpx.Client) -> list[str]:

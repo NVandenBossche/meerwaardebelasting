@@ -1,7 +1,6 @@
 """Kleine lokale webserver. Bewaart niets: de pagina stuurt bij elke berekening alle gegevens mee."""
 import threading
 import webbrowser
-from decimal import Decimal
 from pathlib import Path
 
 import uvicorn
@@ -14,7 +13,7 @@ from pydantic import BaseModel, Field
 from ..adapters import NotNeeded, UnknownFile, read_file
 from ..advice import DEFAULT_FEES, Request, advise
 from ..models import Instrument
-from ..prices import Quote, lookup, new_client
+from ..prices import KnownPrice, Quote, lookup, new_client
 
 STATIC = Path(__file__).parent / "static"
 PORT = 8026
@@ -22,8 +21,8 @@ PORT = 8026
 
 class PriceRequest(BaseModel):
     instruments: list[Instrument]
-    expected: dict[str, Decimal] = Field(default_factory=dict)  # laatst bekende koers, om missers te herkennen
-    early: dict[str, Decimal] = Field(default_factory=dict)  # koers van een verrichting in januari 2026
+    expected: dict[str, KnownPrice] = Field(default_factory=dict)  # laatst bekende koers, om missers te herkennen
+    early: dict[str, KnownPrice] = Field(default_factory=dict)  # koers van een verrichting in januari 2026
 
 
 def create_app() -> FastAPI:

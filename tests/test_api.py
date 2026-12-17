@@ -127,7 +127,7 @@ def test_split_without_known_ratio_blocks_the_advice(client):
 def test_prices_endpoint_returns_quotes_per_key(client, monkeypatch):
     monkeypatch.setattr(web, "lookup", lambda instrument, http, expected=None, early=None: Quote(
         year_end=10, now=15, source="test") if instrument.key == KEY else None)
-    body = {"instruments": [{"key": KEY, "name": "a"}, {"key": "weg", "name": "b"}], "expected": {}}
+    body = {"instruments": [{"key": KEY, "name": "a"}, {"key": "weg", "name": "b"}], "expected": {KEY: {"price": "14", "date": "2026-05-11"}}}
     assert list(client.post("/api/koersen", json=body).json()) == [KEY]
 
 

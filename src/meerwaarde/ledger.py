@@ -2,6 +2,7 @@
 from dataclasses import dataclass, field
 from datetime import date, time
 from decimal import Decimal
+from math import prod
 
 from .models import Account, Split, Trade
 
@@ -80,11 +81,13 @@ def consume(lots: list[Lot], quantity: Decimal, price: Decimal, on: date):
     return gain, parts
 
 
+def split_ratio(since: date, splits: list[Split]) -> Decimal:
+    """Zoveel huidige stukken werd één stuk van die dag."""
+    return prod((split.ratio for split in splits if since < split.date), start=Decimal(1))
+
+
 def _in_todays_units(trade: Trade, splits: list[Split]) -> Trade:
-    ratio = Decimal(1)
-    for split in splits:
-        if trade.date < split.date:
-            ratio *= split.ratio
+    ratio = split_ratio(trade.date, splits)
     return trade.model_copy(update={"quantity": trade.quantity * ratio, "price": trade.price / ratio})
 
 

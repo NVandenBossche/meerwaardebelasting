@@ -199,15 +199,16 @@ function needed() {
 }
 
 function knownPrices() {
-  const expected = {}, early = {};
+  const expected = {}, early = {}, today = new Date().toISOString().slice(0, 10);
   for (const account of state.accounts) {
     const trades = [...account.trades].sort((x, y) => x.date.localeCompare(y.date));
     for (const trade of trades) {
       if (account.split_dates[trade.instrument]) continue;
-      if (trade.date > PHOTO && trade.date < "2026-02-01") early[trade.instrument] ??= trade.price;
-      expected[trade.instrument] = trade.price;
+      const known = { price: trade.price, date: trade.date };
+      if (trade.date > PHOTO && trade.date < "2026-02-01") early[trade.instrument] ??= known;
+      expected[trade.instrument] = known;
     }
-    Object.assign(expected, account.last_prices);
+    for (const [key, price] of Object.entries(account.last_prices)) expected[key] = { price, date: today };
   }
   return { expected, early };
 }
