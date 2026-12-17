@@ -319,7 +319,7 @@ function drawAdvice(result) {
     const even = result.totals.break_even;
     if (even != null && result.orders.every((o) => o.kind === "winst")) parts.push(el("p", {},
       `Dit loont als de kans minstens ${format(even * 100, 0)}% is dat je deze winst later wél belast zou zien.`));
-    parts.push(el("p", { class: "hint" }, "De transactiedatum telt, niet de vereffening. Xetra is dicht op 24 en 31 december. "
+    parts.push(el("p", { class: "hint" }, "De transactiedatum telt, niet de vereffening. Handelen kan dus tot en met 30 december; Xetra sluit die dag al om 14 uur. "
       + "De circulaire zegt dat de vrijstelling optimaal benutten geen misbruik is (randnummer 101), maar zegt niets over meteen terugkopen."));
   }
   parts.push(el("h3", { class: "sub" }, "Gebruik van de vrijstelling"), ...people.map(drawMeter),
@@ -340,11 +340,12 @@ function drawAdvice(result) {
 }
 
 function drawOrder(order) {
-  return el("article", { class: "order" }, el("h3", {}, `${order.name}`), el("div", { class: "source" }, order.account_label),
-    el("ol", {}, el("li", {}, `Verkoop ${units(order.quantity)} stuks aan ongeveer ${euro(order.price, 4)}.`),
-      el("li", {}, order.kind === "winst" ? `Koop meteen daarna opnieuw ${units(order.quantity)} stuks, dan blijf je belegd.`
-        : "Koop ze alleen terug als je de positie wilt houden.")),
-    el("dl", {}, ...[["Bedrag", euro(order.amount, 0)], [order.kind === "winst" ? "Winst" : "Verlies", euro(Math.abs(order.gain), 0)],
+  const harvest = order.kind === "winst";
+  const title = `${order.account_label}: Verkoop ${units(order.quantity)} stuks ${order.name}${harvest ? " en koop ze meteen terug" : ""}`;
+  return el("article", { class: "order" }, el("h3", {}, title),
+    harvest ? null : el("p", {}, "Koop ze alleen terug als je de positie wilt houden."),
+    el("dl", {}, ...[["Koers", `± ${euro(order.price, 4)}`], ["Bedrag", euro(order.amount, 0)],
+      [harvest ? "Winst" : "Verlies", euro(Math.abs(order.gain), 0)],
       ["Geschatte kosten", euro(order.costs, 0)]].map(([term, value]) => el("div", {}, el("dt", {}, term), el("dd", {}, value)))),
     el("details", {}, el("summary", {}, "Waarom?"), el("ul", {}, ...order.why.map((line) => el("li", {}, line)))));
 }
