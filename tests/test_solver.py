@@ -145,6 +145,14 @@ def test_a_very_large_portfolio_can_be_calculated():
     assert sold(plan) == {("r1", "X"): 400}
 
 
+def test_the_cap_on_stock_tax_makes_a_large_loss_worth_taking():
+    # 2 miljoen euro aan 0,35% is zonder plafond 2 x 7.000 euro taks, met plafond 2 x 1.600. Het verlies bespaart 10.000 euro.
+    now = Settings(likelihood=D(0), margin=D(0), spread=D(0))
+    plan = optimise([candidate([(20000, 105)], 100, owner=Ownership.PARTNER_A, tob="0.0035")],
+                    [(Ownership.PARTNER_A, D(200000))], now)
+    assert (sold(plan), plan.costs) == ({("r1", "X"): 20000}, D("3200.00"))
+
+
 def test_a_plan_worse_than_doing_nothing_is_never_shown(monkeypatch):
     monkeypatch.setattr(solver, "_solve", lambda *_: ([500], True))
     plan = optimise([candidate([(10000, 100)], 102)], realised=[], settings=FREE)

@@ -26,7 +26,7 @@ from ortools.sat.python import cp_model
 
 from .ledger import Lot, consume
 from .models import Ownership
-from .tob import tob_amount
+from .tob import CAPS, tob_amount
 from .tax import YEAR_2026, Assessment, TaxYear, assess, next_year_supplement, shares
 
 # Houd deze klein: met te grote getallen noemt CP-SAT soms een slecht plan optimaal, of loopt het vol.
@@ -137,8 +137,9 @@ def _solve(candidates, realised, settings, year) -> tuple[list[int], bool]:
 
     for index, c in enumerate(candidates):
         higher = c.price * (1 + settings.margin)
+        units = _whole_units(c.lots)
         previous, sold = None, []
-        for number, (size, unit) in enumerate(_whole_units(c.lots)):
+        for number, (size, unit) in enumerate(units):
             part = model.new_int_var(0, size, f"deel_{index}_{number}")
             begun = model.new_bool_var(f"begonnen_{index}_{number}")
             model.add(part <= size * begun)
@@ -156,8 +157,9 @@ def _solve(candidates, realised, settings, year) -> tuple[list[int], bool]:
                     net[person].append(part * money(gain * share))
                     stressed[person].append(part * money(worst * share))
             objective.append(future * part * money(locked))
-        variable = 2 * c.price * (c.tob + c.percent_fee + settings.spread)
-        objective.append(-WEIGHT * (sum(sold) * money(variable) + used * money(2 * c.fixed_fee + settings.effort)))
+        variable = 2 * c.price * (c.percent_fee + settings.spread)
+        objective.append(-WEIGHT * (sum(sold) * money(variable) + used * money(2 * c.fixed_fee + settings.effort)
+                                    + _stock_tax(model, sum(sold), sum(size for size, _ in units), c, money)))
         quantities.append(sold)
 
     for person in (0, 1):
@@ -182,6 +184,18 @@ def _solve(candidates, realised, settings, year) -> tuple[list[int], bool]:
     return [sum(solver.value(part) for part in sold) for sold in quantities], status == cp_model.OPTIMAL
 
 
+def _stock_tax(model, quantity, most: int, c: Candidate, money):
+    """Beurstaks op verkoop en terugkoop samen, met het plafond als de positie groot genoeg is om het te bereiken."""
+    per_unit, cap = money(2 * c.price * c.tob), CAPS.get(c.tob)
+    if cap is None or most * c.price * c.tob <= cap:
+        return quantity * per_unit
+    cap = money(2 * cap)
+    tax, capped = model.new_int_var(0, cap, "taks"), model.new_bool_var("plafond")
+    model.add(tax >= quantity * per_unit - (most * per_unit) * capped)
+    model.add(tax >= cap * capped)
+    return tax
+
+
 def _evaluate(candidates, quantities, realised, settings, year, proven) -> Plan:
     orders, results = [], list(realised)
     for c, quantity in zip(candidates, quantities):
@@ -190,7 +204,7 @@ def _evaluate(candidates, quantities, realised, settings, year, proven) -> Plan:
         lots = [Lot(lot.quantity, lot.cost, lot.acquired, lot.historical) for lot in c.lots]
         gain, parts = consume(lots, Decimal(quantity), c.price, settings.on)
         amount = quantity * c.price
-        tob = tob_amount(amount, c.tob)  # met plafond; het model hierboven rekent zonder, dus hoogstens te voorzichtig
+        tob = tob_amount(amount, c.tob)
         costs = 2 * (tob + amount * (c.percent_fee + settings.spread) + c.fixed_fee)
         orders.append(Order(c.account, c.instrument, quantity, c.price, amount, gain, tob, costs.quantize(CENT), parts))
         results.append((c.ownership, gain))
