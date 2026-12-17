@@ -319,7 +319,7 @@ function drawAdvice(result) {
     const even = result.totals.break_even;
     if (even != null && result.orders.every((o) => o.kind === "winst")) parts.push(el("p", {},
       `Dit loont als de kans minstens ${format(even * 100, 0)}% is dat je deze winst later wél belast zou zien.`));
-    parts.push(el("p", { class: "hint" }, "De transactiedatum telt, niet de vereffening. Handelen kan dus tot en met 30 december; Xetra sluit die dag al om 14 uur. "
+    parts.push(el("p", { class: "hint" }, "De transactiedatum telt, niet de vereffening. Handelen kan dus tot en met 30 december; Xetra sluit die dag al om 14\u00a0uur. "
       + "De circulaire zegt dat de vrijstelling optimaal benutten geen misbruik is (randnummer 101), maar zegt niets over meteen terugkopen."));
   }
   parts.push(el("h3", { class: "sub" }, "Gebruik van de vrijstelling"), ...people.map(drawMeter),
