@@ -127,6 +127,13 @@ def test_stock_exchange_tax_of_a_fund_is_only_known_when_the_costs_prove_it(bran
     assert account.instruments["IE00TEST0001"].tob == expected
 
 
+def test_the_cap_on_stock_tax_does_not_make_an_expensive_fund_look_cheap():
+    # 500.000 euro aan 1,32% stopt bij 4.000 euro taks: 4.400 euro kosten bewijst dus geen laag tarief
+    large = lambda costs: read([WORLD], [buy("Voorbeeld Wereld\nUCITS ETF", "50.000", "10,000", "-500.000,00", costs)])
+    assert large("-4.400,00").instruments["IE00TEST0001"].tob is None
+    assert large("-1.000,00").instruments["IE00TEST0001"].tob == D("0.0012")
+
+
 def test_shares_always_pay_the_middle_rate():
     share = ("Voorbeeld Inc.", "US00TEST0001", "VBI:xnys", "EUR", "15-mrt-2026", "10", "1,0000", "100,00", "200,00")
     account = read([share], [buy("Voorbeeld Inc.", "10", "100,000", "-1.000,00", product="Aandelen")])

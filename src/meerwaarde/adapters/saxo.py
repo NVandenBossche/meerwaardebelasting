@@ -78,7 +78,8 @@ def _tob(row, branch: str) -> Decimal | None:
     if branch != "BE" or not row[6].startswith(("Koop", "Verkoop")):
         return None
     amount, costs = abs(number(row[8]) * number(row[9]) * number(row[10])), abs(number(row[13]))
-    return tob.FUND if tob.FUND * Decimal("0.95") * amount <= costs < tob.REGISTERED_FUND * Decimal("0.95") * amount else None
+    low, high = (tob.tob_amount(amount, rate) * Decimal("0.95") for rate in (tob.FUND, tob.REGISTERED_FUND))
+    return tob.FUND if costs and low <= costs < high else None
 
 
 def _account(account_id, label, branch, positions, transactions) -> Account:
