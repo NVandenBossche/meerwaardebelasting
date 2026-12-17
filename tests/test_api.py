@@ -234,3 +234,19 @@ def test_an_assumed_fund_rate_is_flagged_on_the_order_with_its_consequence(clien
 def test_a_known_rate_is_not_flagged(client):
     prices = {KEY: {**PRICES[KEY], "tob": "0.0012"}}
     assert advise(client, [degiro_case(client)], prices, settings=EXACT)["orders"][0]["warning"] is None
+
+
+def test_stock_exchange_tax_overview(client):
+    # issue 1: 2.000 x 15 = 30.000 euro, 0,12% bij verkoop en nog eens bij terugkoop
+    tax = advise(client, [degiro_case(client)], PRICES, settings=EXACT)["stock_tax"]
+    [row] = tax["rows"]
+    assert [float(row[k]) for k in ("amount", "rate", "sale", "rebuy", "total")] == [30000, 0.0012, 36, 36, 72]
+    assert row["withheld"] is True
+    assert tax["to_declare"] == "0"
+
+
+def test_stock_exchange_tax_to_declare_yourself(client):
+    account = {**degiro_case(client), "platform": "Saxo NL", "label": "Spaarpot"}
+    tax = advise(client, [account], PRICES, settings=EXACT)["stock_tax"]
+    assert tax["rows"][0]["withheld"] is False
+    assert (float(tax["to_declare"]), tax["deadline"]) == (72, "2027-02-26")

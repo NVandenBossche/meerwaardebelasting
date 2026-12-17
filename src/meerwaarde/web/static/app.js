@@ -322,6 +322,7 @@ function drawAdvice(result) {
     parts.push(el("p", { class: "hint" }, "De transactiedatum telt, niet de vereffening. Handelen kan dus tot en met 30 december; Xetra sluit die dag al om 14\u00a0uur. "
       + "De circulaire zegt dat de vrijstelling optimaal benutten geen misbruik is (randnummer 101), maar zegt niets over meteen terugkopen."));
   }
+  if (result.orders.length) parts.push(...drawStockTax(result.stock_tax));
   parts.push(el("h3", { class: "sub" }, "Gebruik van de vrijstelling"), ...people.map(drawMeter),
     el("p", { class: "hint" }, el("span", { class: "key", style: "background:var(--used)" }), "al gerealiseerd  ",
       el("span", { class: "key", style: "background:var(--accent)" }), "na dit advies"));
@@ -349,6 +350,17 @@ function drawOrder(order) {
       ["Geschatte kosten", euro(order.costs, 0)]].map(([term, value]) => el("div", {}, el("dt", {}, term), el("dd", {}, value)))),
     order.warning ? el("p", { class: "msg" }, order.warning) : null,
     el("details", {}, el("summary", {}, "Waarom?"), el("ul", {}, ...order.why.map((line) => el("li", {}, line)))));
+}
+
+function drawStockTax(tax) {
+  const open = [...new Set(tax.rows.filter((row) => !row.withheld).map((row) => row.platform))];
+  return [el("h3", { class: "sub" }, "Beurstaks op deze orders"),
+    table(["Effect", "Rekening", "Bedrag", "Tarief", "Verkoop", "Terugkoop", "Samen"], tax.rows.map((r) =>
+      [r.name, r.account_label, euro(r.amount, 0), `${format(r.rate * 100, 2)}%`, euro(r.sale), euro(r.rebuy), euro(r.total)])),
+    el("p", {}, "Deze taks zit al in de geschatte kosten. ", open.length
+      ? `Kijk op je borderel of ${open.join(" en ")} ze inhoudt. Zo niet, dan geef je zelf ${euro(tax.to_declare)} aan en betaal je die `
+        + `uiterlijk op ${tax.deadline.split("-").reverse().join("/")}, via MyMinfin: Mijn aangifte, Diverse taksen.`
+      : "Je platform houdt ze in en stort ze door, dus je hoeft ze niet zelf aan te geven.")];
 }
 
 function drawMeter(person) {

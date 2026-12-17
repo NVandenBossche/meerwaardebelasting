@@ -77,6 +77,7 @@ def advise(request: Request, today: date | None = None) -> dict:
         "problems": [],
         "orders": [_order(order, accounts[order.account], request.partner_names)
                    | {"warning": _tob_warning(order, request)} for order in plan.orders],
+        "stock_tax": _stock_tax(plan.orders, accounts, request, today),
         "partners": [{"name": name, "before": vars(before), "after": vars(after)}
                      for name, before, after in zip(request.partner_names, plan.before, plan.after)],
         "totals": {"costs": plan.costs, "saving": plan.saving, "lost_supplement": plan.lost_supplement,
@@ -111,6 +112,16 @@ def _tob_warning(order: Order, request: Request) -> str | None:
     return (f"{assumption}. Aan 1,32% betaal je samen {euro(worst, 0)} beurstaks in plaats van {euro(2 * order.tob, 0)}"
             f"{'' if pays or order.gain < 0 else ', en dan loont dit order niet'}. "
             "Kijk het tarief na op een vorig borderel en vul het in bij Koersen.")
+
+
+def _stock_tax(orders: list[Order], accounts: dict[str, OwnedAccount], request: Request, today: date) -> dict:
+    """Beurstaks per order, en wat je zelf aangeeft als je platform ze niet inhoudt."""
+    rows = [{"account_label": _title(accounts[o.account]), "name": accounts[o.account].instruments[o.instrument].name,
+             "amount": o.amount, "rate": _tob(o.instrument, request.prices[o.instrument], request.accounts)[0],
+             "sale": o.tob, "rebuy": o.tob, "total": 2 * o.tob, "platform": accounts[o.account].platform,
+             "withheld": accounts[o.account].platform in tob.WITHHELD_BY} for o in orders]
+    return {"rows": rows, "to_declare": sum((r["total"] for r in rows if not r["withheld"]), Decimal(0)),
+            "deadline": tob.deadline(today)}
 
 
 def _replay_all(request: Request) -> tuple[list[tuple[OwnedAccount, Ledger]], list[str]]:
@@ -258,8 +269,7 @@ def _tax_return(accounts) -> dict:
              "Geef de meerwaarden ook aan als ze volledig vrijgesteld zijn: bij een opt-out doe je dat zelf."]
     if foreign:
         notes.append(f"Buitenlandse rekeningen ({', '.join(foreign)}) moet je ook als rekening aangeven, en eenmalig melden "
-                     "bij het Centraal Aanspreekpunt van de Nationale Bank. Kijk ook na of daar Belgische beurstaks "
-                     "is ingehouden; zo niet, dan moet je die zelf aangeven.")
+                     "bij het Centraal Aanspreekpunt van de Nationale Bank.")
     return {"assessment_year": year, "notes": notes}
 
 
