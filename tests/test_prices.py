@@ -85,3 +85,9 @@ def test_implausible_year_end_close_is_left_blank():
     closes = {"2025-12-29": 56.0, "2025-12-30": 56.5, "2025-12-31": 18.8, "2026-01-02": 56.8, "2026-01-05": 57.0}
     quote = lookup(Instrument(key="X", name="Fonds", symbol="VBLD:xams"), client({"VBLD.AS": chart("EUR", closes, 35.2)}))
     assert (quote.year_end, quote.now) == (None, D("35.2"))
+
+
+def test_spin_off_recorded_as_odd_split_is_ignored():
+    source = client({"VBI": chart("EUR", YEAR_END, 11.1, {"2026-10-05": 1.086, "2026-11-02": 1.5})})
+    quote = lookup(Instrument(key="X", name="Voorbeeld", symbol="VBI:xnys"), source)
+    assert [s.ratio for s in quote.splits] == [D("1.5")]

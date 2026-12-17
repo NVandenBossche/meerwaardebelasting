@@ -84,7 +84,13 @@ def _chart(symbol: str, client: httpx.Client):
     splits = [Split(date=_day(s["date"]), ratio=Decimal(str(s["numerator"])) / Decimal(str(s["denominator"])))
               for s in (result.get("events") or {}).get("splits", {}).values()]
     return (result["meta"].get("currency"), _decimal(before[-1]) if before else None, _decimal(now),
-            sorted((s for s in splits if s.date > PHOTO_DATE), key=lambda s: s.date))
+            sorted((s for s in splits if s.date > PHOTO_DATE and _is_real_split(s.ratio)), key=lambda s: s.date))
+
+
+def _is_real_split(ratio: Decimal) -> bool:
+    """Yahoo boekt ook afsplitsingen als split, met een verhouding als 1,086. Die verandert je aantal niet."""
+    larger = max(ratio, 1 / ratio)
+    return abs(larger * 2 - round(larger * 2)) < Decimal("0.0001")
 
 
 def _day(timestamp: int) -> date:
