@@ -124,6 +124,26 @@ def test_fractions_that_add_up_to_a_whole_unit_can_be_sold():
     assert sold(plan) == {("r1", "X"): 1}
 
 
+def test_finds_the_best_plan_with_fractions_and_a_historical_price():
+    # kwam echt voor: CP-SAT noemde 26 stuks optimaal (409 euro verlies) omdat de getallen in het model te groot waren
+    lots = [Lot(D(12), D(400), None, historical=D(720)), Lot(D("10.00009"), D(2300), date(2026, 3, 1)),
+            Lot(D("3.99999"), D(2800), date(2026, 3, 1))]
+    plan = optimise([Candidate("r1", "X", Ownership.PARTNER_A, D(2000), lots, D("0.0132"))], [],
+                    Settings(likelihood=D(1), margin=D("0.005"), spread=D("0.0005")))
+    assert (sold(plan), plan.value) == ({("r1", "X"): 7}, D("612.40"))
+
+
+def test_a_tiny_lot_does_not_break_fifo():
+    # het lot met winst zit achter 20 stuks met verlies en een kruimel
+    plan = optimise([candidate([(20, 2500), ("0.00001", 1500), (40, 1000)], 2000)], realised=[], settings=FREE)
+    assert sold(plan) == {("r1", "X"): 20 + 30}  # 20 x -500 + 30 x 1.000 = 20.000
+
+
+def test_a_very_large_portfolio_can_be_calculated():
+    plan = optimise([candidate([(10_000_000, 50)], 100)], realised=[], settings=FREE)  # 1 miljard euro
+    assert sold(plan) == {("r1", "X"): 400}
+
+
 def brute_force(candidates, realised):
     """Probeert elke combinatie. Zelfde grens als de solver: nooit (verder) boven de vrijstelling gaan."""
     def net(results, person):

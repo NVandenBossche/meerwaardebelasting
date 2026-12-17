@@ -14,14 +14,13 @@ Onder de voorwaarden
   - winst en verlies gaan naar de partner(s) die eigenaar zijn;
   - ook als de koers nog `margin` stijgt, blijft elke partner binnen de vrijstelling.
 
-CP-SAT rekent met gehele getallen. Winst ronden we naar boven af, zodat een afronding nooit tot een plan boven de
-vrijstelling leidt. Het resultaat wordt daarna exact herrekend met de
-gewone belastingregels, los van de solver.
+CP-SAT rekent met gehele getallen. We tellen in hele stuks en ronden de winst per stuk naar boven af, zodat een afronding nooit
+tot een plan boven de vrijstelling leidt. Het resultaat wordt daarna exact herrekend met de gewone belastingregels, los van de
+solver.
 """
 from dataclasses import dataclass
 from datetime import date
-from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
-from itertools import accumulate
+from decimal import ROUND_CEILING, Decimal
 
 from ortools.sat.python import cp_model
 
@@ -30,9 +29,9 @@ from .models import Ownership
 from .tob import tob_amount
 from .tax import YEAR_2026, Assessment, TaxYear, assess, next_year_supplement, shares
 
-UNITS = 10_000  # stuks tot op 4 decimalen
+# Houd deze klein: met te grote getallen noemt CP-SAT soms een slecht plan optimaal, of loopt het vol.
 MONEY = 10_000  # euro per stuk tot op 4 decimalen
-WEIGHT = 10_000
+WEIGHT = 1_000  # kans x tarief tot op 3 decimalen
 CENT = Decimal("0.01")
 
 
@@ -85,7 +84,7 @@ class Plan:
     lost_supplement: Decimal  # waarde van de extra vrijstelling die je volgend jaar misloopt
     value: Decimal  # waarde van de doelfunctie
     break_even: Decimal | None  # kans vanaf waar de verrichting loont
-    proven: bool  # False: de tijd was op voor bewezen was dat er niets beters bestaat
+    proven: bool  # False: de solver kon niet bewijzen dat er niets beters bestaat
 
 
 Realised = list[tuple[Ownership, Decimal]]
@@ -98,12 +97,34 @@ def optimise(candidates: list[Candidate], realised: Realised, settings: Settings
     return _evaluate(candidates, quantities, realised, settings, year, proven)
 
 
+def _whole_units(lots: list[Lot]) -> list[tuple[int, list[tuple[Lot, Decimal]]]]:
+    """Hele stuks in FIFO-volgorde, als (aantal, wat elk stuk uit welk lot haalt).
+
+    Binnen een lot zijn alle stukken gelijk. Enkel een stuk op de grens haalt zijn deel uit meerdere loten.
+    """
+    result, begun = [], []
+    for lot in lots:
+        left = lot.quantity
+        if begun:
+            part = min(left, 1 - sum(taken for _, taken in begun))
+            begun.append((lot, part))
+            left -= part
+            if sum(taken for _, taken in begun) == 1:
+                result.append((1, begun))
+                begun = []
+        if left >= 1:
+            result.append((int(left), [(lot, Decimal(1))]))
+            left -= int(left)
+        if left:
+            begun = [(lot, left)]
+    return result
+
+
 def _solve(candidates, realised, settings, year) -> tuple[list[int], bool]:
     model = cp_model.CpModel()
-    scale = UNITS * MONEY * 2  # alle bedragen in deze eenheid; x2 omdat een aandeel 1/2 kan zijn
 
     def money(amount: Decimal) -> int:
-        return int((amount * scale).to_integral_value(ROUND_CEILING))
+        return int((amount * MONEY).to_integral_value(ROUND_CEILING))
 
     net = [money(sum((shares(o)[p] * g for o, g in realised), Decimal(0))) for p in (0, 1)]
     ceiling = [max(money(year.exemption), value) for value in net]
@@ -114,64 +135,50 @@ def _solve(candidates, realised, settings, year) -> tuple[list[int], bool]:
     quantities = []
 
     for index, c in enumerate(candidates):
-        # Rond de grenzen tussen de loten af en niet elk lot: anders verdwijnt een heel stuk uit kleine restjes.
-        exact = [end * UNITS for end in accumulate(lot.quantity for lot in c.lots)]
-        ends = [int(end.to_integral_value(ROUND_FLOOR)) for end in exact]
-        sizes = [end - start for start, end in zip([0, *ends], ends)]
-        quantity = model.new_int_var(0, sum(sizes) // UNITS, f"aantal_{index}")
-        used = model.new_bool_var(f"order_{index}")
-        model.add(quantity <= (sum(sizes) // UNITS) * used)
-        model.add(quantity >= used)
-        previous, taken = None, []
-        for number, size in enumerate(sizes):
-            part = model.new_int_var(0, size, f"lot_{index}_{number}")
-            if previous is not None:
-                emptied = model.new_bool_var(f"leeg_{index}_{number}")
-                model.add(previous[0] >= previous[1] * emptied)
-                model.add(part <= size * emptied)
-            previous = (part, size)
-            taken.append(part)
-        model.add(sum(taken) == quantity * UNITS)
-
         higher = c.price * (1 + settings.margin)
-        gains = [lot.gain_per_unit(higher, settings.on) for lot in c.lots]
-        missed = sum(((cut - end) / UNITS * max(Decimal(0), gain - following)
-                      for cut, end, gain, following in zip(exact, ends, gains, gains[1:])), Decimal(0))
-        for person, share in enumerate(shares(c.ownership)):
-            if not share:
-                continue
-            for part, lot in zip(taken, c.lots):
-                net[person].append(part * _per_unit(lot.gain_per_unit(c.price, settings.on), share))
-                stressed[person].append(part * _per_unit(lot.gain_per_unit(higher, settings.on), share))
-            stressed[person].append(used * money(missed * share))
-        for part, lot in zip(taken, c.lots):
-            objective.append(future * part * _per_unit(lot.locked_per_unit(c.price), Decimal(1)))
+        previous, sold = None, []
+        for number, (size, unit) in enumerate(_whole_units(c.lots)):
+            part = model.new_int_var(0, size, f"deel_{index}_{number}")
+            begun = model.new_bool_var(f"begonnen_{index}_{number}")
+            model.add(part <= size * begun)
+            if previous is None:
+                used = begun
+            else:  # FIFO: pas beginnen als het vorige deel op is
+                model.add(previous[0] >= previous[1] * begun)
+            previous = (part, size)
+            sold.append(part)
+            gain = sum(fraction * lot.gain_per_unit(c.price, settings.on) for lot, fraction in unit)
+            worst = sum(fraction * lot.gain_per_unit(higher, settings.on) for lot, fraction in unit)
+            locked = sum(fraction * lot.locked_per_unit(c.price) for lot, fraction in unit)
+            for person, share in enumerate(shares(c.ownership)):
+                if share:
+                    net[person].append(part * money(gain * share))
+                    stressed[person].append(part * money(worst * share))
+            objective.append(future * part * money(locked))
         variable = 2 * c.price * (c.tob + c.percent_fee + settings.spread)
-        objective.append(-WEIGHT * (quantity * money(variable) + used * money(2 * c.fixed_fee + settings.effort)))
-        quantities.append(quantity)
+        objective.append(-WEIGHT * (sum(sold) * money(variable) + used * money(2 * c.fixed_fee + settings.effort)))
+        quantities.append(sold)
 
     for person in (0, 1):
         model.add(sum(stressed[person]) <= ceiling[person])
         taxable = model.new_int_var(0, largest, f"belastbaar_{person}")
         model.add(taxable >= sum(net[person]) - money(year.exemption))
-        positive = model.new_int_var(0, largest, f"gebruikt_{person}")
-        model.add_max_equality(positive, [0, sum(net[person])])
+        # De extra vrijstelling van volgend jaar blijft enkel over als je dit jaar minder dan 1.000 euro gebruikt.
         supplement = model.new_int_var(0, money(year.supplement), f"extra_{person}")
-        model.add_max_equality(supplement, [0, money(year.supplement) - positive])
+        keeps = model.new_bool_var(f"behoudt_{person}")
+        model.add(supplement <= money(year.supplement) * keeps)
+        model.add(supplement + sum(net[person]) <= money(year.supplement)).only_enforce_if(keeps)
         objective += [-int(year.rate * WEIGHT) * taxable, future * supplement]
 
     model.maximize(sum(objective))
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = 20
     solver.parameters.random_seed = 1
+    solver.parameters.cp_model_presolve = False  # die stap kan een fout optimum geven of vastlopen
     status = solver.solve(model)
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         raise RuntimeError(f"De solver vond geen oplossing ({solver.status_name(status)}).")
-    return [solver.value(q) for q in quantities], status == cp_model.OPTIMAL
-
-
-def _per_unit(gain: Decimal, share: Decimal) -> int:
-    return int((gain * share * MONEY * 2).to_integral_value(ROUND_CEILING))
+    return [sum(solver.value(part) for part in sold) for sold in quantities], status == cp_model.OPTIMAL
 
 
 def _evaluate(candidates, quantities, realised, settings, year, proven) -> Plan:
