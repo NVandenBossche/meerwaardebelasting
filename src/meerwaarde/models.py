@@ -48,4 +48,6 @@ class Account(BaseModel):
     trades: list[Trade] = Field(default_factory=list)
     holdings: dict[str, Decimal] = Field(default_factory=dict)  # huidig aantal stuks
     holdings_known: bool = False  # False: de gebruiker moet de aantallen nog invullen
+    last_prices: dict[str, Decimal] = Field(default_factory=dict)  # euro, volgens het rapport zelf
+    split_dates: dict[str, date] = Field(default_factory=dict)  # split gezien, verhouding onbekend
     warnings: list[str] = Field(default_factory=list)

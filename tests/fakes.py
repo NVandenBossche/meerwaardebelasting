@@ -65,3 +65,68 @@ def degiro_pdf(trades) -> bytes:
     _text(canvas, height, 20, 520, "flatexDEGIRO Bank Dutch Branch, handelend onder de naam DEGIRO")
     canvas.save()
     return buffer.getvalue()
+
+
+POSITION_X = [26, 106, 163, 231, 291, 351, 403, 489, 558, 627, 689, 749, 822]
+TRADE_X = [26, 73, 120, 163, 209, 280, 333, 388, 439, 481, 532, 600, 650, 703, 752, 801]
+
+
+def _grid(canvas, height, columns, rows, top):
+    """Tekent een tabel zoals Saxo: cellen met meerdere regels, gescheiden door dunne lijnen."""
+    def line(y):
+        for left, right in zip(columns, columns[1:]):
+            canvas.rect(left, height - y - 0.2, right - left, 0.2, stroke=0, fill=1)
+    line(top)
+    for row in rows:
+        size = 12 * max(str(cell).count("\n") + 1 for cell in row) + 6
+        for left, cell in zip(columns, row):
+            lines = str(cell).split("\n")
+            offset = (size - 12 * len(lines)) / 2
+            for index, text in enumerate(lines):
+                _text(canvas, height, left + 2, top + offset + 12 * index + 3, text, 5)
+        top += size
+        line(top)
+
+
+def saxo_pdf(name, account_id, positions, transactions, branch="BE") -> bytes:
+    """positions: (naam, isin, symbool, munt, datum, aantal, wisselkoers, openingskoers, koers[, ster])
+    transactions: (datum, product, naam, munt, type, aantal, koers, wisselkoers, boeking, kosten)"""
+    width, height = 842, 595
+    buffer, canvas = _canvas((width, height))
+
+    def page(title):
+        _text(canvas, height, 26, 20, title, 14)
+        _text(canvas, height, 23, 560, f"Saxo Bank A/S {branch} Branch / Voorbeeldstraat 1", 6)
+        _text(canvas, height, 528, 575, f"Rekening(en): {name} {account_id}", 6)
+
+    _text(canvas, height, 200, 100, "Transactie- en saldorapport", 14)
+    _text(canvas, height, 200, 130, "VOORBEELD - verzonnen gegevens", 10)
+    _text(canvas, height, 200, 150, "Verslagperiode: 01-jan-2026 - 15-dec-2026", 10)
+    page("Voorbeeld Belegger")
+    canvas.showPage()
+
+    page(f"Posities - {name} ({account_id}), EUR")
+    rows = []
+    for title, isin, symbol, currency, day, quantity, fx, opened, price, *star in positions:
+        rows.append([f"{title}\n(ISIN: {isin}){' *' if star else ''}", symbol, "1000000001", currency, day,
+                     quantity, fx, opened, price, "1,00%", "1,00", "1,00"])
+    rows.append(["Totaal"] + ["-"] * 11)
+    _grid(canvas, height, POSITION_X, rows, 240)
+    canvas.showPage()
+
+    page(f"Transacties - {name} ({account_id}), EUR")
+    rows = [["Totaal"] + ["-"] * 14]
+    for day, product, title, currency, kind, quantity, price, fx, booked, costs in transactions:
+        rows.append([day, day, "2000000001", product, title, currency, kind, "-", quantity, price, fx, "-",
+                     booked, costs, costs])
+    _grid(canvas, height, TRADE_X, rows, 190)
+    canvas.save()
+    return buffer.getvalue()
+
+
+def saxo_portfolio_pdf() -> bytes:
+    buffer, canvas = _canvas((842, 595))
+    _text(canvas, 595, 200, 100, "Portefeuillerapport", 14)
+    _text(canvas, 595, 23, 560, "Saxo Bank A/S BE Branch", 6)
+    canvas.save()
+    return buffer.getvalue()

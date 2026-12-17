@@ -1,0 +1,155 @@
+"""Saxo België en Nederland (ook ex-BinckBank): het "Transactie- en saldorapport" als pdf.
+
+De tabellen hebben dunne lijnen rond elke cel. Daarmee lezen we cellen met meerdere regels
+betrouwbaar uit, zonder te gokken op de plaats van de tekst.
+"""
+import io
+import re
+from collections import defaultdict
+from datetime import date
+from decimal import Decimal
+
+import pdfplumber
+
+from ..models import Account, Instrument, Trade
+from .base import NotNeeded, Upload, number
+
+MONTHS = {m: i for i, m in enumerate(
+    ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"], 1)}
+TITLE = re.compile(r"^(Posities|Transacties|Gesloten posities)\s*-\s*(.+?)\s*\((\d+/\w+)\)", re.M)
+ISIN = re.compile(r"\(ISIN:\s*([A-Z]{2}[A-Z0-9]{9}\d)\s*\)")
+IGNORED = ("dividend", "lending", "coupon", "service fee", "storting", "opname", "overige gebeurtenis", "rente")
+
+
+def matches(upload: Upload) -> bool:
+    return "Saxo Bank" in upload.text and (
+        "saldorapport" in upload.text or "Portefeuillerapport" in upload.text)
+
+
+def read(upload: Upload) -> list[Account]:
+    if "Portefeuillerapport" in upload.text:
+        raise NotNeeded(f"{upload.name}: dit portefeuillerapport is niet nodig. "
+                        "Het Transactie- en saldorapport van dezelfde rekening volstaat.")
+    branch = "NL" if "NL Branch" in upload.text else "BE"
+    tables: dict[tuple[str, str], dict[str, list]] = defaultdict(lambda: defaultdict(list))
+    with pdfplumber.open(io.BytesIO(upload.content)) as pdf:
+        for page in pdf.pages:
+            if title := TITLE.search(page.extract_text(x_tolerance=1.5) or ""):
+                section, label, account_id = title.groups()
+                tables[account_id, label][section].extend(_rows(page))
+    return [_account(account_id, label, branch, sections["Posities"], sections["Transacties"])
+            for (account_id, label), sections in tables.items()]
+
+
+def _rows(page) -> list[list[str]]:
+    """Alle tabelrijen van een pagina; elke rij is een lijst met de tekst per cel."""
+    lines = defaultdict(list)
+    for rect in page.rects:
+        if rect["height"] < 2.5 and rect["width"] > 3 and rect["x0"] > 20:
+            lines[round(rect["top"])].append((rect["x0"], rect["x1"]))
+    tops = sorted(top for top, cells in lines.items() if len(cells) >= 10)
+    words = page.extract_words(x_tolerance=1)
+    rows = []
+    for top, bottom in zip(tops, tops[1:]):
+        row = []
+        for left, right in sorted(lines[top]):
+            inside = [w for w in words if left <= (w["x0"] + w["x1"]) / 2 < right
+                      and top <= (w["top"] + w["bottom"]) / 2 < bottom]
+            row.append(" ".join(w["text"] for w in sorted(inside, key=lambda w: (round(w["top"]), w["x0"]))))
+        rows.append(row)
+    return rows
+
+
+def _date(text: str) -> date | None:
+    if found := re.fullmatch(r"(\d\d)-([a-z]{3})-(\d{4})", text):
+        return date(int(found[3]), MONTHS[found[2]], int(found[1]))
+    return None
+
+
+def _normal(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def _tob(product: str) -> Decimal:
+    return Decimal("0.0012") if product.startswith("ETF") else Decimal("0.0035")
+
+
+def _account(account_id, label, branch, positions, transactions) -> Account:
+    account = Account(id=account_id, platform=f"Saxo {branch}", label=label, holdings_known=True)
+    keys: dict[str, str] = {}  # genormaliseerde naam -> sleutel
+    received: dict[str, list] = defaultdict(list)
+
+    for row in positions:
+        if len(row) != 12 or not (opened := _date(row[4])):
+            continue
+        name = re.sub(r"\s+", " ", ISIN.sub("", row[0]).replace("*", "")).strip()
+        isin = found[1] if (found := ISIN.search(row[0])) else None
+        key = keys.setdefault(_normal(name), isin or _normal(name))
+        quantity, fx = number(row[5]), number(row[6])
+        account.instruments.setdefault(key, Instrument(
+            key=key, isin=isin, name=name, symbol=row[1].replace(" ", ""), currency=row[3], tob=None))
+        account.holdings[key] = account.holdings.get(key, Decimal(0)) + quantity
+        account.last_prices[key] = number(row[8]) * fx
+        received[key].append((opened, number(row[7]) * fx, "*" in row[0]))
+
+    expired = []
+    for row in transactions:
+        if len(row) != 15 or not (day := _date(row[0])) or row[3] in ("Kas", "Cash"):
+            continue
+        product, name, kind = row[3], row[4], row[6]
+        key = keys.setdefault(_normal(name), _normal(name))
+        instrument = account.instruments.setdefault(key, Instrument(key=key, name=name, currency=row[5]))
+        instrument.tob = _tob(product)
+        if kind.startswith(("Koop", "Verkoop")):
+            account.trades.append(Trade(instrument=key, date=day, quantity=number(row[8]), price=_price(row)))
+        elif kind.startswith("Aflossing"):
+            expired.append((key, day, number(row[12])))
+        elif kind.startswith("Stock split"):
+            account.split_dates[key] = day
+        elif kind.startswith("Afsplitsing"):
+            _warn(account, f"{name}: er was een afsplitsing. Kijk de aankoopprijs zelf na.")
+        elif not any(word in kind.lower() for word in IGNORED):
+            _warn(account, f"{name}: onbekende verrichting '{kind}' op {day:%d/%m/%Y}. Kijk die zelf na.")
+
+    for key, day, proceeds in expired:
+        quantity = sum((t.quantity for t in account.trades if t.instrument == key), Decimal(0))
+        if quantity > 0:
+            account.trades.append(Trade(instrument=key, date=day, quantity=-quantity,
+                                        price=proceeds / quantity, note="afgelopen of uitgestopt"))
+        else:
+            _warn(account, f"{account.instruments[key].name}: afgelopen op {day:%d/%m/%Y}, maar de aankoop "
+                           "staat niet in het rapport. Deze verrichting telt niet mee.")
+
+    _add_received_units(account, received)
+    for instrument in account.instruments.values():
+        instrument.tob = instrument.tob or _tob("ETF" if "ETF" in instrument.name else "")
+    return account
+
+
+def _price(row) -> Decimal:
+    """Prijs per stuk in euro zonder kosten. De getoonde koers is afgerond, het geboekte bedrag niet;
+    bij sommige rekeningen zitten de kosten in dat bedrag, bij andere niet."""
+    quantity, fx = number(row[8]), number(row[10])
+    rounded = abs(quantity) * number(row[9]) * fx
+    booked, costs = number(row[12]), abs(number(row[13]))
+    exact = min((abs(booked), abs(booked - costs), abs(booked + costs)), key=lambda a: abs(a - rounded))
+    total = exact if abs(exact - rounded) <= rounded / 1000 else rounded
+    return total / abs(quantity)
+
+
+def _add_received_units(account: Account, received) -> None:
+    """Stukken die in 2026 binnenkwamen zonder aankoop, bv. na een afsplitsing."""
+    for key, lots in received.items():
+        bought = sum((t.quantity for t in account.trades if t.instrument == key), Decimal(0))
+        missing = account.holdings[key] - bought
+        if missing > 0 and all(opened.year >= 2026 and not merged for opened, _, merged in lots):
+            opened, price, _ = lots[0]
+            account.trades.append(Trade(instrument=key, date=opened, quantity=missing, price=price,
+                                        note="ontvangen zonder aankoop"))
+            _warn(account, f"{account.instruments[key].name}: {missing.normalize():f} stuks ontvangen zonder "
+                           "aankoop. Ik gebruik de openingskoers van Saxo als aankoopprijs; kijk die na.")
+
+
+def _warn(account: Account, message: str) -> None:
+    if message not in account.warnings:
+        account.warnings.append(message)
