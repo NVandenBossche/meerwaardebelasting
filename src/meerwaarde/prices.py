@@ -75,6 +75,8 @@ def _quote(symbol: str, client: httpx.Client) -> Quote | None:
     if chart is None:
         return None
     currency, year_end, now, splits = chart
+    if currency == "GBp":  # Londen noteert aandelen in pence
+        currency, year_end, now = "GBP", year_end and year_end / 100, now and now / 100
     if currency != "EUR":
         rate = _chart(f"{currency}EUR=X", client)
         if rate is None:

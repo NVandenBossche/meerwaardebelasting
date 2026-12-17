@@ -73,6 +73,13 @@ def test_foreign_currency_is_converted_with_the_rate_of_the_same_day():
     assert (quote.year_end, quote.now) == (D("85.0"), D("180.0"))
 
 
+def test_british_price_in_pence_is_converted_to_pounds_first():
+    source = client({"VBB.L": chart("GBp", {"2025-12-31": 100.0}, 120.0), "GBPEUR=X": chart("EUR", {"2025-12-31": 1.15}, 1.2),
+                     "GBpEUR=X": chart("EUR", {"2025-12-31": 1.15}, 1.2)})  # Yahoo geeft voor pence de koers van het pond
+    quote = lookup(Instrument(key="X", name="Voorbeeld plc", symbol="VBB:xlon"), source)
+    assert (quote.year_end, quote.now) == (D("1.15"), D("1.44"))
+
+
 def test_isin_search_prefers_a_listing_in_euro():
     source = client({"VBLD.L": chart("USD", {"2025-12-31": 130.0}, 140.0),
                      "VBLD.AS": chart("EUR", {"2025-12-31": 111.5}, 124.0)}, {"IE00TEST0001": ["VBLD.L"]})
