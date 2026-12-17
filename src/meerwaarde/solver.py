@@ -7,6 +7,7 @@ Maximaliseer
   + kans x 10% x (extra vrijstelling volgend jaar)  vervalt als je dit jaar meer dan 1.000 euro gebruikt
   - 10% x (belastbaar deel dit jaar)
   - beurstaks, makelaarskosten en spread, telkens voor verkoop én terugkoop
+  - een kleine drempel per order, zodat je geen vijf orders plaatst om één euro te besparen
 
 Onder de voorwaarden
   - FIFO: een lot komt pas aan bod als alle oudere loten van die positie op zijn;
@@ -49,6 +50,7 @@ class Settings:
     likelihood: Decimal = Decimal("0.75")  # kans dat je deze winst later wél belast zou zien
     margin: Decimal = Decimal("0.005")  # koersstijging tot aan de uitvoering die we opvangen
     spread: Decimal = Decimal("0.0005")  # halve spread per verrichting
+    effort: Decimal = Decimal(0)  # zoveel moet een extra order minstens opleveren, in euro
     on: date = date(2026, 12, 31)
 
 
@@ -128,7 +130,7 @@ def _solve(candidates, realised, settings, year) -> list[int]:
         for part, lot in zip(taken, c.lots):
             objective.append(future * part * _per_unit(lot.gain_per_unit(c.price, settings.on), Decimal(1)))
         variable = 2 * c.price * (c.tob + c.percent_fee + settings.spread)
-        objective.append(-WEIGHT * (quantity * money(variable) + used * money(2 * c.fixed_fee)))
+        objective.append(-WEIGHT * (quantity * money(variable) + used * money(2 * c.fixed_fee + settings.effort)))
         quantities.append(quantity)
 
     for person in (0, 1):

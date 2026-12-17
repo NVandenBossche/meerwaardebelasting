@@ -121,3 +121,12 @@ def test_matches_exhaustive_search(owner_a, owner_b, realised):
                   candidate([(15, 1100), (25, 500)], 1000, "b", owner_b, fixed="2")]
     earlier = [(Ownership.COMMON, D(realised))]
     assert float(optimise(candidates, earlier, FREE).value) == pytest.approx(float(brute_force(candidates, earlier)), abs=0.02)
+
+
+def test_prefers_one_order_over_crumbs_that_save_almost_nothing():
+    candidates = [candidate([(2500, 10)], 20, "groot"), candidate([(40, 9)], 20, "kruimel")]
+    assert len(optimise(candidates, realised=[], settings=FREE).orders) == 2
+    effort = Settings(likelihood=D(1), margin=D(0), spread=D(0), effort=D(10))
+    plan = optimise(candidates, realised=[], settings=effort)
+    assert list(sold(plan)) == [("groot", "X")]
+    assert plan.costs == D("96.00")  # moeite is geen kost

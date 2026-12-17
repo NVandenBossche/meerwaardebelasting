@@ -45,6 +45,7 @@ class Preferences(BaseModel):
     likelihood: Decimal = Field(Settings.likelihood, ge=0, le=1)
     margin: Decimal = Field(Settings.margin, ge=0, le=Decimal("0.2"))
     spread: Decimal = Field(Settings.spread, ge=0, le=Decimal("0.05"))
+    effort: Decimal = Field(Decimal(10), ge=0)
 
 
 class Request(BaseModel):
@@ -73,7 +74,7 @@ def advise(request: Request, today: date | None = None) -> dict:
         realised += [(account.ownership, sale.gain) for sale in ledger.sales]
 
     settings = Settings(request.settings.likelihood, request.settings.margin, request.settings.spread,
-                        today or date.today())
+                        request.settings.effort, today or date.today())
     plan = optimise(candidates, realised, settings)
     accounts = {account.id: account for account, _ in ledgers}
     return {
