@@ -30,4 +30,7 @@ packages = ["src/meerwaarde"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
-filterwarnings = ["ignore:Bitwise inversion:DeprecationWarning"]  # komt uit OR-Tools zelf
+filterwarnings = [
+    "ignore:Bitwise inversion:DeprecationWarning",  # komt uit OR-Tools zelf
+    "ignore:Using .httpx. with .starlette.testclient.",  # komt uit Starlette zelf
+]

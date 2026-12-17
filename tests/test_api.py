@@ -1,0 +1,115 @@
+"""Van bestand tot advies, via de webserver. Alle gegevens zijn verzonnen."""
+import csv
+import io
+
+import pytest
+from fastapi.testclient import TestClient
+
+from fakes import bux_csv, degiro_pdf, saxo_pdf, saxo_portfolio_pdf
+from meerwaarde.prices import Quote
+from meerwaarde.web import app as web
+
+KEY = "IE00TEST0001"
+
+
+@pytest.fixture
+def client():
+    return TestClient(web.create_app(), base_url="http://127.0.0.1")
+
+
+def upload(client, *files):
+    return client.post("/api/bestanden", files=[("files", f) for f in files]).json()
+
+
+def advise(client, accounts, prices, **extra):
+    return client.post("/api/advies", json={"accounts": accounts, "prices": prices, **extra}).json()
+
+
+def degiro_case(client, holdings=2000, ownership="gemeenschappelijk"):
+    [account] = upload(client, ("t.pdf", degiro_pdf([
+        ("11-05-2026", "VOORBEELD ETF", KEY, -500, "14,0000")])))["accounts"]
+    account["holdings"] = {KEY: holdings}
+    account["ownership"] = ownership
+    return account
+
+
+PRICES = {KEY: {"year_end": 10, "now": 15}}
+EXACT = {"likelihood": 1, "margin": 0, "spread": 0}
+
+
+def test_upload_returns_accounts_and_readable_messages(client):
+    result = upload(client, ("bux.csv", bux_csv([("2026-01-02", "BUY", KEY, "Testfonds", "2", "100")])),
+                    ("portefeuille.pdf", saxo_portfolio_pdf()), ("foto.txt", b"hallo"))
+    assert [a["platform"] for a in result["accounts"]] == ["BUX"]
+    assert [m["level"] for m in result["messages"]] == ["info", "fout"]
+
+
+def test_damaged_pdf_does_not_crash(client):
+    result = upload(client, ("stuk.pdf", b"%PDF-1.4 kapot"))
+    assert result["messages"][0]["level"] == "fout"
+
+
+def test_advice_uses_what_is_left_of_both_exemptions(client):
+    # al gerealiseerd: 500 x 4 = 2.000; rest 18.000 = 3.600 stuks x 5, maar er zijn er 2.000
+    result = advise(client, [degiro_case(client)], PRICES, settings=EXACT)
+    assert result["problems"] == []
+    [order] = result["orders"]
+    assert (order["quantity"], float(order["gain"])) == (2000, 10000)
+    assert [float(p["after"]["net"]) for p in result["partners"]] == [6000, 6000]
+
+
+def test_ownership_changes_the_advice(client):
+    result = advise(client, [degiro_case(client, ownership="partner_a")], PRICES, settings=EXACT)
+    assert result["orders"][0]["quantity"] == 1600  # 8.000 over / 5
+    assert [float(p["after"]["net"]) for p in result["partners"]] == [10000, 0]
+
+
+def test_explanation_shows_the_calculation(client):
+    text = " ".join(advise(client, [degiro_case(client)], PRICES, settings=EXACT)["orders"][0]["why"])
+    assert "2.000 stuks van vóór 2026" in text
+    assert "€ 10.000,00" in text
+    assert "elk de helft" in text
+
+
+def test_missing_price_and_wrong_quantity_are_reported_together(client):
+    first = degiro_case(client)
+    second = {**degiro_case(client, holdings=5), "id": "tweede", "label": "Tweede"}
+    second["trades"] = [{"instrument": KEY, "date": "2026-02-01", "quantity": 10, "price": 12}]
+    result = advise(client, [first, second], {KEY: {"year_end": None, "now": 15}})
+    assert len(result["problems"]) == 2
+    assert result["orders"] == []
+
+
+def test_evidence_file_lists_every_sale(client):
+    result = advise(client, [degiro_case(client)], PRICES)
+    rows = list(csv.DictReader(io.StringIO(result["evidence_csv"]), delimiter=";"))
+    assert [(r["datum"], r["aantal"], r["meerwaarde_eur"]) for r in rows] == [("2026-05-11", "500", "2000,00")]
+
+
+def test_foreign_accounts_are_mentioned_for_the_tax_return(client):
+    notes = " ".join(advise(client, [degiro_case(client)], PRICES)["tax_return"]["notes"])
+    assert "DEGIRO" in notes
+    assert "nog niet gepubliceerd" in notes
+
+
+def test_split_without_known_ratio_blocks_the_advice(client):
+    [account] = upload(client, ("saxo.pdf", saxo_pdf("Pot", "11111/2222222EUR", [
+        ("Voorbeeld Wereld\nUCITS ETF", KEY, "VBLD:xpar", "EUR", "30-nov-2026", "100", "1,0000", "8,0", "11,0", "*")],
+        [("23-feb-2026", "ETF", "Voorbeeld Wereld\nUCITS ETF", "EUR", "Stock split", "-", "0,000", "-", "0,00", "0")],
+    )))["accounts"]
+    problems = advise(client, [account], PRICES)["problems"]
+    assert "split" in problems[0]
+    prices = {KEY: {**PRICES[KEY], "splits": [{"date": "2026-02-23", "ratio": 25}]}}
+    assert advise(client, [account], prices)["problems"] == []
+
+
+def test_prices_endpoint_returns_quotes_per_key(client, monkeypatch):
+    monkeypatch.setattr(web, "lookup", lambda instrument, http, expected=None: Quote(
+        year_end=10, now=15, source="test") if instrument.key == KEY else None)
+    body = {"instruments": [{"key": KEY, "name": "a"}, {"key": "weg", "name": "b"}], "expected": {}}
+    assert list(client.post("/api/koersen", json=body).json()) == [KEY]
+
+
+def test_other_websites_cannot_reach_the_local_server():
+    foreign = TestClient(web.create_app(), base_url="http://kwaadaardig.example")
+    assert foreign.get("/").status_code == 400

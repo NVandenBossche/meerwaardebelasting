@@ -1,0 +1,224 @@
+"""Voegt rekeningen, koersen en regels samen tot één advies met uitleg."""
+import csv
+import io
+from datetime import date
+from decimal import Decimal
+
+from pydantic import BaseModel, Field
+
+from .ledger import Ledger, LedgerError, Reference, replay
+from .models import Account, Ownership, Split
+from .solver import Candidate, Order, Plan, Settings, optimise
+from .tax import YEAR_2026, shares
+
+# Vaste kost per order en deel van het orderbedrag. Aanpasbaar in de webpagina.
+DEFAULT_FEES = {
+    "DEGIRO": (Decimal("3.00"), Decimal(0)),
+    "BUX": (Decimal("0.99"), Decimal(0)),
+    "Saxo BE": (Decimal("2.00"), Decimal("0.0008")),
+    "Saxo NL": (Decimal(0), Decimal("0.0005")),
+}
+FOREIGN = ("DEGIRO", "BUX", "Saxo NL")
+DEFAULT_TOB = Decimal("0.0035")
+
+# Vul aan zodra de FOD Financiën de aangifte voor dat aanslagjaar publiceert: {2027: {"netto": "1234-56"}}
+RETURN_CODES: dict[int, dict[str, str]] = {}
+
+
+class OwnedAccount(Account):
+    ownership: Ownership = Ownership.COMMON
+    fixed_fee: Decimal | None = None
+    percent_fee: Decimal | None = None
+
+
+class Price(BaseModel):
+    year_end: Decimal | None = None
+    now: Decimal | None = None
+    historical: Decimal | None = None
+    tob: Decimal | None = None
+    splits: list[Split] = Field(default_factory=list)
+
+
+class Preferences(BaseModel):
+    likelihood: Decimal = Field(Settings.likelihood, ge=0, le=1)
+    margin: Decimal = Field(Settings.margin, ge=0, le=Decimal("0.2"))
+    spread: Decimal = Field(Settings.spread, ge=0, le=Decimal("0.05"))
+
+
+class Request(BaseModel):
+    accounts: list[OwnedAccount]
+    prices: dict[str, Price] = Field(default_factory=dict)
+    settings: Preferences = Field(default_factory=Preferences)
+    partner_names: tuple[str, str] = ("Partner A", "Partner B")
+
+
+def advise(request: Request, today: date | None = None) -> dict:
+    ledgers, problems = _replay_all(request)
+    if problems:
+        return {"problems": problems, "orders": [], "partners": [], "positions": [], "sales": []}
+
+    candidates, realised = [], []
+    for account, ledger in ledgers:
+        fixed, percent = DEFAULT_FEES.get(account.platform, (Decimal(0), Decimal(0)))
+        for key, lots in ledger.lots.items():
+            if lots:
+                price = request.prices[key]
+                tob = price.tob if price.tob is not None else account.instruments[key].tob
+                candidates.append(Candidate(
+                    account.id, key, account.ownership, price.now, lots,
+                    DEFAULT_TOB if tob is None else tob,
+                    fixed if account.fixed_fee is None else account.fixed_fee,
+                    percent if account.percent_fee is None else account.percent_fee))
+        realised += [(account.ownership, sale.gain) for sale in ledger.sales]
+
+    settings = Settings(request.settings.likelihood, request.settings.margin, request.settings.spread,
+                        today or date.today())
+    plan = optimise(candidates, realised, settings)
+    accounts = {account.id: account for account, _ in ledgers}
+    return {
+        "problems": [],
+        "orders": [_order(order, accounts[order.account], request.partner_names) for order in plan.orders],
+        "partners": [{"name": name, "before": vars(before), "after": vars(after)}
+                     for name, before, after in zip(request.partner_names, plan.before, plan.after)],
+        "totals": {"costs": plan.costs, "saving": plan.saving, "lost_supplement": plan.lost_supplement,
+                   "break_even": plan.break_even},
+        "summary": _summary(plan),
+        "positions": _positions(candidates, plan, accounts, settings),
+        "sales": [_sale(sale, account) for account, ledger in ledgers for sale in ledger.sales],
+        "opening": {account.id: ledger.opening for account, ledger in ledgers},
+        "tax_return": _tax_return(request.accounts),
+        "evidence_csv": _evidence(ledgers),
+    }
+
+
+def _replay_all(request: Request) -> tuple[list[tuple[OwnedAccount, Ledger]], list[str]]:
+    """Speelt elke positie apart af, zodat alle problemen in één keer zichtbaar zijn."""
+    ledgers, problems = [], []
+    for account in request.accounts:
+        total = Ledger({}, [], {})
+        for key, instrument in account.instruments.items():
+            price = request.prices.get(key, Price())
+            if key in account.split_dates and not price.splits:
+                problems.append(f"{instrument.name} ({account.label}): er was een split op "
+                                f"{account.split_dates[key]:%d/%m/%Y}. Vul in hoeveel nieuwe stukken je per oud stuk kreeg.")
+                continue
+            single = account.model_copy(update={"instruments": {key: instrument}})
+            try:
+                part = replay(single, {key: Reference(price.year_end, price.historical, price.splits)})
+            except LedgerError as error:
+                problems.append(str(error))
+                continue
+            if part.lots[key] and not price.now:
+                problems.append(f"{instrument.name} ({account.label}): de huidige koers ontbreekt.")
+            total.opening |= part.opening
+            total.lots |= part.lots
+            total.sales += part.sales
+        total.sales.sort(key=lambda s: s.date)
+        ledgers.append((account, total))
+    return ledgers, problems
+
+
+def euro(amount: Decimal) -> str:
+    text = f"{abs(amount):,.2f}".replace(",", " ").replace(".", ",").replace(" ", ".")
+    return f"{'-' if amount < 0 else ''}€ {text}"
+
+
+def count(quantity: Decimal | int) -> str:
+    text = f"{Decimal(quantity):,.4f}".rstrip("0").rstrip(".")
+    return text.replace(",", " ").replace(".", ",").replace(" ", ".")
+
+
+def price_text(price: Decimal) -> str:
+    return f"€ {price:.4f}".replace(".", ",")
+
+
+def _order(order: Order, account: OwnedAccount, names) -> dict:
+    name = account.instruments[order.instrument].name
+    why = [f"FIFO loopt per rekening: deze verkoop neemt altijd de oudste stukken op {account.label} eerst."]
+    for lot, taken in order.parts:
+        origin = "van vóór 2026" if lot.acquired is None else f"gekocht op {lot.acquired:%d/%m/%Y}"
+        basis = "de slotkoers van 31/12/2025" if lot.acquired is None else "je aankoopprijs"
+        why.append(f"{count(taken)} stuks {origin}: {count(taken)} × ({price_text(order.price)} − "
+                   f"{price_text(lot.cost)}, {basis}) = {euro(taken * (order.price - lot.cost))}.")
+    own = shares(account.ownership)
+    if account.ownership is Ownership.COMMON:
+        why.append(f"Samen {euro(order.gain)} winst. De rekening is gemeenschappelijk, dus {names[0]} en {names[1]} "
+                   f"krijgen elk de helft: {euro(order.gain / 2)}. Dat past binnen jullie vrijstellingen.")
+    else:
+        owner = names[0] if own[0] else names[1]
+        why.append(f"Samen {euro(order.gain)} winst, volledig voor {owner}. Dat past binnen die vrijstelling.")
+    why.append(f"Na de terugkoop kosten deze stukken fiscaal {price_text(order.price)}. Over de winst tot die koers "
+               f"betaal je later geen belasting meer: dat scheelt tot {euro(order.gain * YEAR_2026.rate)}.")
+    return {"account": account.id, "account_label": f"{account.platform} – {account.label}", "name": name,
+            "isin": account.instruments[order.instrument].isin, "quantity": order.quantity, "price": order.price,
+            "amount": order.amount, "gain": order.gain, "costs": order.costs, "why": why}
+
+
+def _summary(plan: Plan) -> str:
+    if not plan.orders:
+        if any(a.taxable > 0 for a in plan.before):
+            return ("Er is al meer winst gerealiseerd dan de vrijstelling. Nog winst nemen heeft geen zin. Een positie met "
+                    "verlies die je toch al kwijt wilt, verkoop je het best nog vóór 31 december: dat verlaagt de belasting.")
+        return "Geen verkoop nodig: de kosten zijn hoger dan het voordeel, of er is geen winst om vast te klikken."
+    return (f"Klik {euro(sum((o.gain for o in plan.orders), Decimal(0)))} winst belastingvrij vast. "
+            f"Dat kost ongeveer {euro(plan.costs)} en bespaart later tot {euro(plan.saving)}.")
+
+
+def _positions(candidates, plan, accounts, settings) -> list[dict]:
+    chosen = {(o.account, o.instrument): o.quantity for o in plan.orders}
+    rows = []
+    for c in candidates:
+        quantity = sum((lot.quantity for lot in c.lots), Decimal(0))
+        gain = sum((lot.quantity * lot.gain_per_unit(c.price, settings.on) for lot in c.lots), Decimal(0))
+        value = quantity * c.price
+        rows.append({
+            "account_label": f"{accounts[c.account].platform} – {accounts[c.account].label}",
+            "name": accounts[c.account].instruments[c.instrument].name, "quantity": quantity, "value": value,
+            "gain": gain, "gain_share": gain / value if value else Decimal(0),
+            "sell": chosen.get((c.account, c.instrument), 0)})
+    return sorted(rows, key=lambda r: -r["gain"])
+
+
+def _sale(sale, account) -> dict:
+    return {"account_label": f"{account.platform} – {account.label}", "name": account.instruments[sale.instrument].name,
+            "date": sale.date, "quantity": sale.quantity, "price": sale.price, "gain": sale.gain,
+            "ownership": account.ownership}
+
+
+def _tax_return(accounts) -> dict:
+    year = YEAR_2026.assessment_year
+    codes = RETURN_CODES.get(year)
+    foreign = sorted({a.platform for a in accounts if a.platform in FOREIGN})
+    notes = [f"Inkomsten van {YEAR_2026.income_year} geef je in {year} aan (aanslagjaar {year}).",
+             "Kosten en beurstaks mag je niet aftrekken.",
+             "Geef de meerwaarden ook aan als ze volledig vrijgesteld zijn: bij een opt-out doe je dat zelf."]
+    if not codes:
+        notes.append(f"De codes voor aanslagjaar {year} waren nog niet gepubliceerd toen deze versie gemaakt werd. "
+                     "De bedragen hierboven blijven wel geldig.")
+    if foreign:
+        notes.append(f"Buitenlandse rekeningen ({', '.join(foreign)}) moet je ook als rekening aangeven, en eenmalig melden "
+                     "bij het Centraal Aanspreekpunt van de Nationale Bank. Kijk ook na of daar Belgische beurstaks "
+                     "is ingehouden; zo niet, dan moet je die zelf aangeven.")
+    return {"assessment_year": year, "codes": codes, "notes": notes}
+
+
+def _evidence(ledgers) -> str:
+    out = io.StringIO()
+    writer = csv.writer(out, delimiter=";", lineterminator="\n")
+    writer.writerow(["datum", "rekening", "effect", "isin", "aantal", "verkoopprijs_eur", "aanschaffingswaarde_eur",
+                     "meerwaarde_eur", "eigendom", "berekening"])
+    for account, ledger in ledgers:
+        for sale in ledger.sales:
+            instrument = account.instruments[sale.instrument]
+            proceeds = sale.quantity * sale.price
+            detail = " + ".join(
+                f"{count(taken)} x {lot.cost:.4f} ({'waarde 31/12/2025' if lot.acquired is None else lot.acquired})"
+                for lot, taken in sale.parts)
+            writer.writerow([sale.date, f"{account.platform} {account.label}", instrument.name, instrument.isin or "",
+                             count(sale.quantity), _plain(proceeds), _plain(proceeds - sale.gain), _plain(sale.gain),
+                             account.ownership.value, detail])
+    return out.getvalue()
+
+
+def _plain(amount: Decimal) -> str:
+    return f"{amount:.2f}".replace(".", ",")
