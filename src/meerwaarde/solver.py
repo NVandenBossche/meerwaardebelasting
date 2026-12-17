@@ -14,12 +14,14 @@ Onder de voorwaarden
   - winst en verlies gaan naar de partner(s) die eigenaar zijn;
   - ook als de koers nog `margin` stijgt, blijft elke partner binnen de vrijstelling.
 
-CP-SAT rekent met gehele getallen. Het resultaat wordt daarna exact herrekend met de
+CP-SAT rekent met gehele getallen. Winst ronden we naar boven af, zodat een afronding nooit tot een plan boven de
+vrijstelling leidt. Het resultaat wordt daarna exact herrekend met de
 gewone belastingregels, los van de solver.
 """
 from dataclasses import dataclass
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
+from itertools import accumulate
 
 from ortools.sat.python import cp_model
 
@@ -98,7 +100,7 @@ def _solve(candidates, realised, settings, year) -> list[int]:
     scale = UNITS * MONEY * 2  # alle bedragen in deze eenheid; x2 omdat een aandeel 1/2 kan zijn
 
     def money(amount: Decimal) -> int:
-        return int((amount * scale).to_integral_value(ROUND_HALF_UP))
+        return int((amount * scale).to_integral_value(ROUND_CEILING))
 
     net = [money(sum((shares(o)[p] * g for o, g in realised), Decimal(0))) for p in (0, 1)]
     ceiling = [max(money(year.exemption), value) for value in net]
@@ -109,7 +111,10 @@ def _solve(candidates, realised, settings, year) -> list[int]:
     quantities = []
 
     for index, c in enumerate(candidates):
-        sizes = [int(lot.quantity * UNITS) for lot in c.lots]
+        # Rond de grenzen tussen de loten af en niet elk lot: anders verdwijnt een heel stuk uit kleine restjes.
+        exact = [end * UNITS for end in accumulate(lot.quantity for lot in c.lots)]
+        ends = [int(end.to_integral_value(ROUND_FLOOR)) for end in exact]
+        sizes = [end - start for start, end in zip([0, *ends], ends)]
         quantity = model.new_int_var(0, sum(sizes) // UNITS, f"aantal_{index}")
         used = model.new_bool_var(f"order_{index}")
         model.add(quantity <= (sum(sizes) // UNITS) * used)
@@ -126,12 +131,16 @@ def _solve(candidates, realised, settings, year) -> list[int]:
         model.add(sum(taken) == quantity * UNITS)
 
         higher = c.price * (1 + settings.margin)
+        gains = [lot.gain_per_unit(higher, settings.on) for lot in c.lots]
+        missed = sum(((cut - end) / UNITS * max(Decimal(0), gain - following)
+                      for cut, end, gain, following in zip(exact, ends, gains, gains[1:])), Decimal(0))
         for person, share in enumerate(shares(c.ownership)):
             if not share:
                 continue
             for part, lot in zip(taken, c.lots):
                 net[person].append(part * _per_unit(lot.gain_per_unit(c.price, settings.on), share))
                 stressed[person].append(part * _per_unit(lot.gain_per_unit(higher, settings.on), share))
+            stressed[person].append(used * money(missed * share))
         for part, lot in zip(taken, c.lots):
             objective.append(future * part * _per_unit(lot.locked_per_unit(c.price), Decimal(1)))
         variable = 2 * c.price * (c.tob + c.percent_fee + settings.spread)
@@ -159,7 +168,7 @@ def _solve(candidates, realised, settings, year) -> list[int]:
 
 
 def _per_unit(gain: Decimal, share: Decimal) -> int:
-    return int((gain * share * MONEY * 2).to_integral_value(ROUND_HALF_UP))
+    return int((gain * share * MONEY * 2).to_integral_value(ROUND_CEILING))
 
 
 def _evaluate(candidates, quantities, realised, settings, year) -> Plan:

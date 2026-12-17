@@ -104,6 +104,26 @@ def test_saving_counts_from_the_historical_price():
     assert lot.locked_per_unit(D(20)) == -10
 
 
+@pytest.mark.parametrize("price, lots, margin", [
+    ("10.00004", [(30000, 9)], "0"),  # 1,00004 winst per stuk: afgerond op 1 zou je 0,40 euro te ver gaan
+    ("10.00004", [(30000, 9)], "0.005"),
+    ("500", [("0.00009", 10), (3000, 400)], "0"),  # een lot kleiner dan 0,0001 stuk, met meer winst dan het volgende
+])
+def test_rounding_never_exceeds_the_exemption(price, lots, margin):
+    settings = Settings(likelihood=D(1), margin=D(margin), spread=D(0))
+    plan = optimise([candidate(lots, price)], realised=[], settings=settings)
+    [order] = plan.orders
+    higher = sum((taken * (order.price * (1 + D(margin)) - lot.cost) for lot, taken in order.parts), D(0))
+    assert higher <= 20000
+    assert all(p.taxable == 0 for p in plan.after)
+
+
+def test_fractions_that_add_up_to_a_whole_unit_can_be_sold():
+    lots = [("0.50005", 1000), ("0.49995", 1000)]
+    plan = optimise([candidate(lots, 30000)], realised=[(Ownership.COMMON, D(-12000))], settings=FREE)
+    assert sold(plan) == {("r1", "X"): 1}
+
+
 def brute_force(candidates, realised):
     """Probeert elke combinatie. Zelfde grens als de solver: nooit (verder) boven de vrijstelling gaan."""
     def net(results, person):
