@@ -104,3 +104,20 @@ def test_trades_are_returned_oldest_first():
     account = read([WORLD], [buy("Voorbeeld Wereld\nUCITS ETF", "10", "12,000", "-120,00"),
                              buy("Voorbeeld Wereld\nUCITS ETF", "10", "11,000", "-110,00")])
     assert [t.price for t in account.trades] == [11, 12]
+
+
+@pytest.mark.parametrize("branch, costs, expected", [
+    ("BE", "-3,20", D("0.0012")),  # 0,32% kosten op 1.000 euro: 1,32% beurstaks past daar niet in
+    ("BE", "-15,20", None),  # kan 1,32% zijn, of een minimumkost op een klein order
+    ("BE", "0,00", None),
+    ("NL", "-3,20", None),  # zonder Belgische inhouding zegt de kost niets over de beurstaks
+])
+def test_stock_exchange_tax_of_a_fund_is_only_known_when_the_costs_prove_it(branch, costs, expected):
+    account = read([WORLD], [buy("Voorbeeld Wereld\nUCITS ETF", "100", "10,000", "-1.000,00", costs)], branch)
+    assert account.instruments["IE00TEST0001"].tob == expected
+
+
+def test_shares_always_pay_the_middle_rate():
+    share = ("Voorbeeld Inc.", "US00TEST0001", "VBI:xnys", "EUR", "15-mrt-2026", "10", "1,0000", "100,00", "200,00")
+    account = read([share], [buy("Voorbeeld Inc.", "10", "100,000", "-1.000,00", product="Aandelen")])
+    assert account.instruments["US00TEST0001"].tob == D("0.0035")

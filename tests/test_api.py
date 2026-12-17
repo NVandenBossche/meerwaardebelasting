@@ -220,3 +220,17 @@ def test_a_plan_that_is_not_proven_optimal_says_so(client, monkeypatch):
     assert "gestopt" not in advise(client, [degiro_case(client)], PRICES)["summary"]
     monkeypatch.setattr(cp_model.CpSolver, "solve", lambda self, model: solve(self, model) and cp_model.FEASIBLE)
     assert "gestopt" in advise(client, [degiro_case(client)], PRICES)["summary"]
+
+
+def test_an_assumed_fund_rate_is_flagged_on_the_order_with_its_consequence(client):
+    # DEGIRO toont geen tarief. 2.000 x 15 = 30.000 euro: aan 1,32% kosten verkoop en terugkoop samen 792 euro.
+    [order] = advise(client, [degiro_case(client)], PRICES, settings=EXACT)["orders"]
+    assert "0,12%" in order["warning"] and "1,32%" in order["warning"] and "€ 792" in order["warning"]
+    assert "loont" not in order["warning"]  # 1.000 euro besparing blijft meer dan 792 euro
+    [order] = advise(client, [degiro_case(client)], {KEY: {"year_end": 12, "now": 15}}, settings=EXACT)["orders"]
+    assert "loont dit order niet" in order["warning"]  # 2.000 x 3 = 6.000 winst bespaart 600 euro, minder dan 792
+
+
+def test_a_known_rate_is_not_flagged(client):
+    prices = {KEY: {**PRICES[KEY], "tob": "0.0012"}}
+    assert advise(client, [degiro_case(client)], prices, settings=EXACT)["orders"][0]["warning"] is None

@@ -27,6 +27,7 @@ from ortools.sat.python import cp_model
 
 from .ledger import Lot, consume
 from .models import Ownership
+from .tob import tob_amount
 from .tax import YEAR_2026, Assessment, TaxYear, assess, next_year_supplement, shares
 
 UNITS = 10_000  # stuks tot op 4 decimalen
@@ -64,6 +65,7 @@ class Order:
     price: Decimal
     amount: Decimal
     gain: Decimal
+    tob: Decimal  # beurstaks, één keer voor de verkoop en nog eens voor de terugkoop
     costs: Decimal
     parts: list[tuple[Lot, Decimal]]
 
@@ -180,8 +182,9 @@ def _evaluate(candidates, quantities, realised, settings, year, proven) -> Plan:
         lots = [Lot(lot.quantity, lot.cost, lot.acquired, lot.historical) for lot in c.lots]
         gain, parts = consume(lots, Decimal(quantity), c.price, settings.on)
         amount = quantity * c.price
-        costs = 2 * (amount * (c.tob + c.percent_fee + settings.spread) + c.fixed_fee)
-        orders.append(Order(c.account, c.instrument, quantity, c.price, amount, gain, costs.quantize(CENT), parts))
+        tob = tob_amount(amount, c.tob)  # met plafond; het model hierboven rekent zonder, dus hoogstens te voorzichtig
+        costs = 2 * (tob + amount * (c.percent_fee + settings.spread) + c.fixed_fee)
+        orders.append(Order(c.account, c.instrument, quantity, c.price, amount, gain, tob, costs.quantize(CENT), parts))
         results.append((c.ownership, gain))
 
     def people(items):

@@ -1,12 +1,12 @@
 """Voegt rekeningen, koersen en regels samen tot één advies met uitleg."""
 import csv
 import io
-import re
 from datetime import date
 from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
+from . import tob
 from .ledger import Ledger, LedgerError, Reference, replay
 from .models import Account, Ownership, Split
 from .solver import Candidate, Order, Plan, Settings, optimise
@@ -20,11 +20,6 @@ DEFAULT_FEES = {
     "Saxo NL": (Decimal(0), Decimal("0.0005")),
 }
 FOREIGN = ("DEGIRO", "BUX", "Saxo NL")
-DEFAULT_TOB = Decimal("0.0035")  # aandelen, turbo's en al de rest
-# Uitgevers die enkel fondsen hebben; DEGIRO laat "ETF" soms weg uit de naam.
-FUND_NAME = re.compile(r"\b(ETF|UCITS|ISHARES|VANGUARD|SPDR|XTRACKERS|LYXOR|VANECK)\b", re.I)
-FUND_TOB = Decimal("0.0012")  # ETF's uit de EER die niet in België geregistreerd zijn
-
 
 class OwnedAccount(Account):
     ownership: Ownership = Ownership.COMMON
@@ -69,7 +64,7 @@ def advise(request: Request, today: date | None = None) -> dict:
                 price = request.prices[key]
                 candidates.append(Candidate(
                     account.id, key, account.ownership, price.now, lots,
-                    _tob(key, price, request.accounts),
+                    _tob(key, price, request.accounts)[0],
                     fixed if account.fixed_fee is None else account.fixed_fee,
                     percent if account.percent_fee is None else account.percent_fee))
         realised += [(account.ownership, sale.gain) for sale in ledger.sales]
@@ -80,7 +75,8 @@ def advise(request: Request, today: date | None = None) -> dict:
     accounts = {account.id: account for account, _ in ledgers}
     return {
         "problems": [],
-        "orders": [_order(order, accounts[order.account], request.partner_names) for order in plan.orders],
+        "orders": [_order(order, accounts[order.account], request.partner_names)
+                   | {"warning": _tob_warning(order, request)} for order in plan.orders],
         "partners": [{"name": name, "before": vars(before), "after": vars(after)}
                      for name, before, after in zip(request.partner_names, plan.before, plan.after)],
         "totals": {"costs": plan.costs, "saving": plan.saving, "lost_supplement": plan.lost_supplement,
@@ -94,14 +90,27 @@ def advise(request: Request, today: date | None = None) -> dict:
     }
 
 
-def _tob(key: str, price: Price, accounts: list[OwnedAccount]) -> Decimal:
-    """Ingevuld tarief, anders wat een platform zelf aanrekende, anders afgeleid uit de naam."""
+def _tob(key: str, price: Price, accounts: list[OwnedAccount]) -> tuple[Decimal, bool]:
+    """Tarief, en of het zeker is: ingevuld of uit de kosten van een platform. Anders een aanname op basis van de naam."""
     same = [account.instruments[key] for account in accounts if key in account.instruments]
     known = [rate for rate in (price.tob, *(i.tob for i in same)) if rate is not None]
     if known:
-        return known[0]
-    is_fund = any(FUND_NAME.search(i.name) for i in same)
-    return FUND_TOB if is_fund else DEFAULT_TOB
+        return known[0], True
+    return (tob.FUND if any(tob.FUND_NAME.search(i.name) for i in same) else tob.OTHER), False
+
+
+def _tob_warning(order: Order, request: Request) -> str | None:
+    rate, certain = _tob(order.instrument, request.prices[order.instrument], request.accounts)
+    if certain:
+        return None
+    worst = 2 * tob.tob_amount(order.amount, tob.REGISTERED_FUND)
+    pays = order.locked * YEAR_2026.rate * request.settings.likelihood > order.costs - 2 * order.tob + worst
+    assumption = ("Voor dit fonds neem ik 0,12% beurstaks aan. Een kapitaliserend fonds dat in België geregistreerd is, betaalt 1,32%"
+                  if rate == tob.FUND else "Ik neem 0,35% beurstaks aan, het tarief voor aandelen. Is dit een fonds, dan is het 0,12% of "
+                  "soms 1,32%")
+    return (f"{assumption}. Aan 1,32% betaal je samen {euro(worst, 0)} beurstaks in plaats van {euro(2 * order.tob, 0)}"
+            f"{'' if pays or order.gain < 0 else ', en dan loont dit order niet'}. "
+            "Kijk het tarief na op een vorig borderel en vul het in bij Koersen.")
 
 
 def _replay_all(request: Request) -> tuple[list[tuple[OwnedAccount, Ledger]], list[str]]:

@@ -11,8 +11,8 @@ from typing import Protocol
 import pdfplumber
 
 from ..models import Account, Trade
+from ..tob import CAPS
 
-TOB_RATES = (Decimal("0.0012"), Decimal("0.0035"), Decimal("0.0132"))
 
 
 @dataclass
@@ -53,7 +53,7 @@ def number(text: str) -> Decimal:
 def nearest_tob(tax: Decimal, amount: Decimal) -> Decimal | None:
     if not amount or not tax:
         return None
-    return min(TOB_RATES, key=lambda rate: abs(rate - tax / amount))
+    return min(CAPS, key=lambda rate: abs(rate - tax / amount))
 
 
 def suggested_holdings(trades: list[Trade]) -> dict[str, Decimal]:

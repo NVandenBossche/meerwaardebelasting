@@ -11,6 +11,7 @@ from decimal import Decimal
 
 import pdfplumber
 
+from .. import tob
 from ..models import Account, Instrument, Trade
 from .base import NotNeeded, Upload, number
 
@@ -70,8 +71,14 @@ def _normal(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower())
 
 
-def _tob(product: str) -> Decimal:
-    return Decimal("0.0012") if product.startswith("ETF") else Decimal("0.0035")
+def _tob(row, branch: str) -> Decimal | None:
+    """Het rapport toont enkel de totale kosten. Is dat minder dan 1,32%, dan betaalt een fonds zeker het lage tarief."""
+    if not row[3].startswith("ETF"):
+        return tob.OTHER
+    if branch != "BE" or not row[6].startswith(("Koop", "Verkoop")):
+        return None
+    amount, costs = abs(number(row[8]) * number(row[9]) * number(row[10])), abs(number(row[13]))
+    return tob.FUND if tob.FUND * Decimal("0.95") * amount <= costs < tob.REGISTERED_FUND * Decimal("0.95") * amount else None
 
 
 def _account(account_id, label, branch, positions, transactions) -> Account:
@@ -96,10 +103,10 @@ def _account(account_id, label, branch, positions, transactions) -> Account:
     for row in transactions:
         if len(row) != 15 or not (day := _date(row[0])) or row[3] in ("Kas", "Cash"):
             continue
-        product, name, kind = row[3], row[4], row[6]
+        name, kind = row[4], row[6]
         key = keys.setdefault(_normal(name), _normal(name))
         instrument = account.instruments.setdefault(key, Instrument(key=key, name=name, currency=row[5]))
-        instrument.tob = _tob(product)
+        instrument.tob = instrument.tob or _tob(row, branch)
         if kind.startswith(("Koop", "Verkoop")):
             account.trades.append(Trade(instrument=key, date=day, quantity=number(row[8]), price=_price(row)))
         elif kind.startswith("Aflossing"):
@@ -122,8 +129,6 @@ def _account(account_id, label, branch, positions, transactions) -> Account:
                            "staat niet in het rapport. Deze verrichting telt niet mee.")
 
     _add_received_units(account, received)
-    for instrument in account.instruments.values():
-        instrument.tob = instrument.tob or _tob("ETF" if "ETF" in instrument.name else "")
     return account
 
 

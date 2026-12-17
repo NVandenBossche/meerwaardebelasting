@@ -347,6 +347,7 @@ function drawOrder(order) {
     el("dl", {}, ...[["Koers", `± ${euro(order.price, 4)}`], ["Bedrag", euro(order.amount, 0)],
       [harvest ? "Winst" : "Verlies", euro(Math.abs(order.gain), 0)],
       ["Geschatte kosten", euro(order.costs, 0)]].map(([term, value]) => el("div", {}, el("dt", {}, term), el("dd", {}, value)))),
+    order.warning ? el("p", { class: "msg" }, order.warning) : null,
     el("details", {}, el("summary", {}, "Waarom?"), el("ul", {}, ...order.why.map((line) => el("li", {}, line)))));
 }
 
