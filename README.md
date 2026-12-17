@@ -1,1 +1,166 @@
 # Meerwaardebelasting
+
+Sinds 1 januari 2026 betaal je in België 10% belasting op de winst bij verkoop van aandelen, ETF's en andere financiële
+activa. Per persoon en per jaar is € 10.000 winst vrijgesteld. Wat je van die vrijstelling niet gebruikt, ben je
+grotendeels kwijt.
+
+Deze toepassing berekent voor je hele gezin welke winst je nog vóór 31 december belastingvrij kunt vastklikken: wat je
+verkoopt, op welke rekening, hoeveel stuks, wat het kost en wat je daarna moet aangeven. Ze draait volledig op je eigen
+computer.
+
+> Dit is een hulpmiddel, geen fiscaal advies. Controleer de cijfers en vraag bij twijfel raad aan een fiscalist.
+
+## Starten
+
+Je hebt enkel [uv](https://docs.astral.sh/uv/getting-started/installation/) nodig.
+
+```sh
+git clone <adres van deze repo> && cd meerwaardebelasting
+uv run meerwaarde
+```
+
+Je browser opent op <http://127.0.0.1:8026>. Sleep je exports op de pagina en vul aan wat ontbreekt; het advies past zich
+meteen aan. Eerst eens proberen? Gebruik de verzonnen bestanden in [`voorbeelden/`](voorbeelden).
+
+**Privacy.** Je bestanden worden nergens opgeslagen en verlaten je computer niet. Alleen de ISIN, naam of beurscode van een
+effect gaat naar Yahoo Finance, om de koers op te zoeken. Je aantallen en bedragen gaan niet mee.
+
+## Welke exports heb je nodig?
+
+Neem telkens **1 januari 2026 tot vandaag**, voor alle rekeningen van beide partners. Een export vanaf de opening van de
+rekening werkt ook.
+
+| Platform | Nodig | Zelf in te vullen | Niet nodig |
+|---|---|---|---|
+| Saxo België, Saxo Nederland | Transactie- en saldorapport (pdf), één per rekening | niets | Portefeuillerapport |
+| DEGIRO | Transacties (pdf) | huidig aantal per fonds | Rekeningoverzicht |
+| BUX | Transaction history (csv) | huidig aantal per fonds | |
+
+Het aantal op 31 december 2025 rekent de toepassing terug uit je huidige aantal en je verrichtingen van 2026. Je hebt dus geen
+schermafdruk van eind 2025 nodig, en ook niet de totale waarde van je portefeuille toen. Wat telt, is de slotkoers per
+effect op die dag. De toepassing zoekt die op en je kunt ze aanpassen.
+
+## De redenering
+
+Verkoop je een fonds met winst en koop je het meteen terug, dan blijf je belegd maar ligt je nieuwe aankoopprijs hoger.
+Over de winst tot die koers betaal je later geen belasting meer. Dat kost wel twee keer beurstaks, makelaarskosten en
+spread. Het loont dus **alleen als je verwacht later in één jaar meer winst te nemen dan je vrijstelling**. Verkoop je later
+rustig gespreid, dan bespaar je niets en ben je de kosten kwijt. Daarom toont het advies vanaf welke kans het loont.
+
+```mermaid
+flowchart TD
+    A["Begin december: verzamel de exports<br/>van beide partners"] --> B{"Normaal beheer van privévermogen,<br/>zonder bijzonder regime?"}
+    B -- "Nee of onzeker" --> Z["Niet optimaliseren.<br/>Vraag advies"]
+    B -- "Ja" --> C["Winst per verkoop: FIFO per effectenrekening.<br/>Aankoopprijs = slotkoers 31/12/2025,<br/>of de echte prijs als je kocht vanaf 2026"]
+    C --> D{"Van wie is de rekening?"}
+    D -- "Gemeenschappelijk" --> E["Elk de helft,<br/>op wiens naam ze ook staat"]
+    D -- "Eigen goed" --> F["Volledig voor die partner.<br/>Vrijstelling is niet overdraagbaar"]
+    E --> G["Per partner: winst − verlies van 2026"]
+    F --> G
+    G --> H{"Boven € 10.000?"}
+
+    H -- "Ja" --> I{"Heb je posities met verlies,<br/>en weegt 10% op tegen de kosten?"}
+    I -- "Ja" --> J["Neem verlies vóór 31 december.<br/>Het is niet overdraagbaar naar 2027"]
+    I -- "Nee" --> K["Betaal 10% op het deel boven € 10.000.<br/>Stel verdere verkopen uit tot januari"]
+
+    H -- "Nee" --> L["Neem geen verlies om fiscale redenen:<br/>het levert nu niets op en is niet overdraagbaar"]
+    L --> M{"Verwacht je later in één jaar<br/>meer winst dan je vrijstelling?"}
+    M -- "Nee" --> N["Doe niets"]
+    M -- "Ja" --> O{"Verwachte besparing groter dan<br/>2 × (beurstaks + kosten + spread)<br/>+ verloren extra vrijstelling van 2027?"}
+    O -- "Nee" --> N
+    O -- "Ja" --> P["Verkoop tot net onder de vrijstelling,<br/>eerst waar de winst per verhandelde euro het grootst is.<br/>Koop terug als je belegd wilt blijven"]
+
+    J --> Q["Bewaar je bewijsstukken<br/>en doe aangifte in 2027"]
+    K --> Q
+    N --> Q
+    P --> Q
+```
+
+Wat hier anders is dan in de meeste schema's die je online vindt:
+
+- **FIFO loopt per effectenrekening**, niet over al je rekeningen samen. Je kiest dus mee welke stukken je verkoopt.
+- **De overdracht van € 1.000 telt pas vanaf inkomsten 2027.** Voor 2026 is de vrijstelling exact € 10.000. Gebruik je in
+  2026 meer dan € 1.000, dan neem je niets mee naar 2027.
+- **Verlies gaat eerst van je winst af**, en dan pas komt de vrijstelling. Verlies nemen terwijl je nog vrijstelling hebt,
+  levert niets op. Een turbo die waardeloos afloopt, telt ook als verlies.
+- **Kosten en beurstaks zijn niet aftrekbaar.**
+- **Alleen Belgische banken** houden in of melden aan de fiscus. Bij DEGIRO, BUX en Saxo Nederland doe je alles zelf.
+
+## Het model
+
+[`solver.py`](src/meerwaarde/solver.py) gebruikt CP-SAT uit [Google OR-Tools](https://developers.google.com/optimization).
+
+- **Beslissing:** hoeveel hele stuks je per positie verkoopt en terugkoopt.
+- **Doel:** de kans dat je deze winst later belast zou zien × 10% × de vastgeklikte winst, min de belasting van dit jaar,
+  alle kosten en de waarde van de extra vrijstelling die in 2027 vervalt.
+- **Voorwaarden:** oudste stukken eerst, elke partner binnen de eigen vrijstelling, en een marge voor koersstijging tot aan
+  je order.
+
+Beide partners zitten in één model, dus het resultaat is het optimum voor het gezin en niet per persoon. Het resultaat wordt
+daarna exact herrekend buiten de solver. De tests vergelijken de solver met een berekening die alle combinaties probeert.
+
+De kans (75%), de koersmarge (0,5%), de spread (0,05%) en de kosten per order zijn schattingen. Je past ze aan op de pagina.
+
+## De regels en hun bron
+
+"rn." is het randnummer in circulaire 2026/C/74.
+
+| Regel | Bron |
+|---|---|
+| 10% op de nettowinst boven € 10.000 per persoon | rn. 92 |
+| Gemeenschappelijk goed: elke partner geeft de helft aan. Eigen goed: enkel de eigenaar | rn. 15 |
+| De transactiedatum bepaalt het jaar, niet de vereffening | rn. 18 |
+| Extra vrijstelling van hoogstens € 1.000 per jaar, voor het eerst te gebruiken voor inkomsten 2027 | rn. 93-97 |
+| Je kiest vrij wanneer je winst neemt; de vrijstellingen optimaal benutten is geen misbruik | rn. 101 |
+| Kosten en beurstaks zijn niet aftrekbaar | rn. 130, 171 |
+| FIFO per effectenrekening | rn. 144 |
+| Een aankoopprijs die je niet kunt bewijzen, telt als nul | rn. 148 |
+| Effecten van vóór 2026: waarde op 31/12/2025, voor beursgenoteerde effecten de slotkoers | rn. 156-158 |
+| Vreemde munt: wisselkoers bij aankoop, bij verkoop en op 31/12/2025 | rn. 129, 166 |
+| Tot eind 2030 mag je een hogere historische aankoopprijs gebruiken, maar niet om verlies te maken | rn. 167-168 |
+| Verlies telt enkel in hetzelfde jaar, bij dezelfde persoon en in dezelfde categorie | rn. 174 |
+
+**Wat onzeker blijft.** De circulaire zegt niets over meteen terugkopen. Er staat geen wachttijd in, maar ook geen
+uitdrukkelijke goedkeuring. [Decostere](https://www.decostere.be/updates/fiscale-optimalisatie-ingevolge-de-nieuwe-meerwaardebelasting)
+beschrijft deze aanpak, met terugkoop van dezelfde effecten, zonder voorbehoud. De
+[Vlaamse Federatie van Beleggers](https://www.vfb.be/artikel/slim-beleggen-voor-de-jaarwisseling-voorkom-een-dubbele-taks-en-verzilver-minderwaarde)
+raadt bij verkopen rond het jaareinde wel aan om antimisbruikrisico's mee af te wegen. Geen van beide is een officiële bron.
+
+Geraadpleegd in december 2026:
+
+- [Wet van 6 april 2026](https://www.ejustice.just.fgov.be/eli/wet/2026/04/06/2026002780/justel), Belgisch Staatsblad
+- [Circulaire 2026/C/74](https://www.minfin.fgov.be/myminfin-web/pages/public/fisconet/document/7f6b62c6-1baa-487a-8f59-c883dd5485c4),
+  ook te lezen op de [blog van OECCBB](https://blog.oeccbb.be/nl/article/circulaire-2026c74-over-de-belasting-op-meerwaarden-op-financiele-activa-in-de-personenbelasting/31950)
+- [FOD Financiën: meerwaardebelasting](https://fin.belgium.be/nl/particulieren/belastingaangifte/inkomsten/meerwaardebelasting)
+- Saxo: [alle informatie op een rij](https://www.help.saxo/hc/nl-be/articles/28777959799965-Meerwaardebelasting-alle-informatie-op-een-rij),
+  [bijkomende overzichten](https://www.help.saxo/hc/nl-be/articles/37225132878493-Meerwaardebelasting-en-bijkomende-overzichten) en
+  [campagnepagina](https://www.home.saxo/nl-be/campaigns/meerwaardebelasting-arizona-regering)
+- [Delen Private Bank](https://www.delen.bank/nl-be/blog/belasting-op-meerwaarden-wat-verandert-er-voor-uw-beleggingen)
+- [BUX](https://bux.com/nl/kennis/nieuwsfeatures/belgische-belasting-bij-bux/)
+
+## Wat de toepassing niet doet
+
+- Andere regimes: aanmerkelijk belang, interne meerwaarden, speculatie, beroepsmatig beheer en obligatiefondsen die onder de
+  roerende voorheffing van art. 19bis vallen.
+- De aangiftecodes voor aanslagjaar 2027 invullen: die waren in december 2026 nog niet gepubliceerd. De bedragen krijg je wel.
+- Een effectenrekening van een minderjarig kind meerekenen. Het kind is dan zelf belastingplichtig, met een eigen vrijstelling.
+- De opzoeking van koersen garanderen. Yahoo Finance is geen officiële bron en bevat soms fouten. Onwaarschijnlijke
+  jaareindekoersen laat de toepassing leeg, zodat je ze zelf invult.
+
+## Een platform toevoegen
+
+Schrijf een module in [`adapters/`](src/meerwaarde/adapters) met twee functies en zet ze in de lijst `ADAPTERS`:
+
+```python
+def matches(upload: Upload) -> bool: ...        # herken je dit bestand?
+def read(upload: Upload) -> list[Account]: ...  # vertaal het naar rekeningen met verrichtingen
+```
+
+De rest van de toepassing verandert niet. Voeg een verzonnen bestand toe in [`tests/fakes.py`](tests/fakes.py), nooit een echte
+export: `.gitignore` en een test houden die tegen.
+
+```sh
+uv run pytest
+```
+
+Commits volgen [Arlo's Commit Notation](https://github.com/RefactoringCombos/ArlosCommitNotation), met één functie of fix per commit.
