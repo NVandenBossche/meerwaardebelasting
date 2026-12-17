@@ -144,6 +144,12 @@ def price_text(price: Decimal) -> str:
     return f"€ {price:.4f}".replace(".", ",")
 
 
+def _title(account: OwnedAccount) -> str:
+    if account.label.startswith(account.platform):
+        return account.label
+    return f"{account.platform} – {account.label}"
+
+
 def _calculation(what: str, quantity: Decimal, price: Decimal, cost: Decimal, basis: str) -> str:
     return (f"{what}: {count(quantity)} × ({price_text(price)} − {price_text(cost)}, {basis}) "
             f"= {euro(quantity * (price - cost))}.")
@@ -166,7 +172,7 @@ def _order(order: Order, account: OwnedAccount, names) -> dict:
                                 "je aankoopprijs" if len(recent) == 1 else "je gemiddelde aankoopprijs"))
     own = shares(account.ownership)
     owner = names[0] if own[0] else names[1]
-    result = {"account": account.id, "account_label": f"{account.platform} – {account.label}", "name": name,
+    result = {"account": account.id, "account_label": _title(account), "name": name,
               "isin": account.instruments[order.instrument].isin, "quantity": order.quantity, "price": order.price,
               "amount": order.amount, "gain": order.gain, "costs": order.costs, "why": why,
               "kind": "winst" if order.gain >= 0 else "verlies"}
@@ -208,7 +214,7 @@ def _positions(candidates, plan, accounts, settings) -> list[dict]:
         gain = sum((lot.quantity * lot.gain_per_unit(c.price, settings.on) for lot in c.lots), Decimal(0))
         value = quantity * c.price
         rows.append({
-            "account_label": f"{accounts[c.account].platform} – {accounts[c.account].label}",
+            "instrument": c.instrument, "account_label": _title(accounts[c.account]),
             "name": accounts[c.account].instruments[c.instrument].name, "quantity": quantity, "value": value,
             "tob": c.tob, "gain": gain, "gain_share": gain / value if value else Decimal(0),
             "sell": chosen.get((c.account, c.instrument), 0)})
@@ -216,7 +222,7 @@ def _positions(candidates, plan, accounts, settings) -> list[dict]:
 
 
 def _sale(sale, account) -> dict:
-    return {"account_label": f"{account.platform} – {account.label}", "name": account.instruments[sale.instrument].name,
+    return {"account_label": _title(account), "name": account.instruments[sale.instrument].name,
             "date": sale.date, "quantity": sale.quantity, "price": sale.price, "gain": sale.gain,
             "ownership": account.ownership}
 

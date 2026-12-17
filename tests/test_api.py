@@ -146,3 +146,10 @@ def test_taking_a_loss_above_the_exemption_is_explained_as_such(client):
     assert result["orders"][0]["kind"] == "verlies"
     assert "verlies" in result["summary"] and "€ 200,00" in result["summary"]  # van 200 euro belasting naar 0
     assert "Klik" not in result["summary"]
+
+
+def test_an_account_named_after_its_platform_is_not_named_twice(client):
+    result = advise(client, [degiro_case(client)], PRICES)
+    assert {p["account_label"] for p in result["positions"]} == {"DEGIRO"}
+    other = {**degiro_case(client), "platform": "Saxo BE", "label": "Spaarpot"}
+    assert {p["account_label"] for p in advise(client, [other], PRICES)["positions"]} == {"Saxo BE – Spaarpot"}
