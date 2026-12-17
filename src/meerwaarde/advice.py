@@ -165,17 +165,24 @@ def _order(order: Order, account: OwnedAccount, names) -> dict:
         why.append(_calculation(f"{count(total)} stuks {origin}", total, order.price, average,
                                 "je aankoopprijs" if len(recent) == 1 else "je gemiddelde aankoopprijs"))
     own = shares(account.ownership)
+    owner = names[0] if own[0] else names[1]
+    result = {"account": account.id, "account_label": f"{account.platform} – {account.label}", "name": name,
+              "isin": account.instruments[order.instrument].isin, "quantity": order.quantity, "price": order.price,
+              "amount": order.amount, "gain": order.gain, "costs": order.costs, "why": why,
+              "kind": "winst" if order.gain >= 0 else "verlies"}
+    if order.gain < 0:
+        whom = (f"{names[0]} en {names[1]}, elk voor de helft" if account.ownership is Ownership.COMMON else owner)
+        why.append(f"Samen {euro(-order.gain)} verlies voor {whom}. Dat gaat af van de winst van dit jaar. "
+                   "Verlies meenemen naar volgend jaar kan niet.")
+        return result
     if account.ownership is Ownership.COMMON:
         why.append(f"Samen {euro(order.gain)} winst. De rekening is gemeenschappelijk, dus {names[0]} en {names[1]} "
                    f"krijgen elk de helft: {euro(order.gain / 2)}. Dat past binnen jullie vrijstellingen.")
     else:
-        owner = names[0] if own[0] else names[1]
         why.append(f"Samen {euro(order.gain)} winst, volledig voor {owner}. Dat past binnen die vrijstelling.")
     why.append(f"Na de terugkoop kosten deze stukken fiscaal {price_text(order.price)}. Over de winst tot die koers "
                f"betaal je later geen belasting meer: dat scheelt tot {euro(order.gain * YEAR_2026.rate)}.")
-    return {"account": account.id, "account_label": f"{account.platform} – {account.label}", "name": name,
-            "isin": account.instruments[order.instrument].isin, "quantity": order.quantity, "price": order.price,
-            "amount": order.amount, "gain": order.gain, "costs": order.costs, "why": why}
+    return result
 
 
 def _summary(plan: Plan) -> str:
@@ -184,6 +191,11 @@ def _summary(plan: Plan) -> str:
             return ("Er is al meer winst gerealiseerd dan de vrijstelling. Nog winst nemen heeft geen zin. Een positie met "
                     "verlies die je toch al kwijt wilt, verkoop je het best nog vóór 31 december: dat verlaagt de belasting.")
         return "Geen verkoop nodig: de kosten zijn hoger dan het voordeel, of er is geen winst om vast te klikken."
+    less_tax = sum((a.tax for a in plan.before), Decimal(0)) - sum((a.tax for a in plan.after), Decimal(0))
+    if less_tax > 0:
+        return (f"Neem nog dit jaar {euro(-sum((o.gain for o in plan.orders), Decimal(0)))} verlies. Dat verlaagt je "
+                f"belasting met {euro(less_tax)} en kost ongeveer {euro(plan.costs)}. Let op: koop je terug, dan ligt je "
+                "nieuwe aankoopprijs lager en kan je later meer winst hebben.")
     return (f"Klik {euro(sum((o.gain for o in plan.orders), Decimal(0)))} winst belastingvrij vast. "
             f"Dat kost ongeveer {euro(plan.costs)} en bespaart later tot {euro(plan.saving)}.")
 

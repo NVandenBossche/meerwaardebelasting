@@ -135,3 +135,14 @@ def test_many_small_purchases_are_summarised_in_the_explanation(client):
     why = advise(client, [account], PRICES, settings=EXACT)["orders"][0]["why"]
     assert any("4.000 stuks gekocht sinds 2026, in 2 aankopen" in line and "€ 20.000,00" in line for line in why)
     assert len(why) == 4
+
+
+def test_taking_a_loss_above_the_exemption_is_explained_as_such(client):
+    winner = degiro_case(client, holdings=0, ownership="partner_a")
+    winner["trades"][0]["quantity"] = -3000  # 12.000 euro winst: 2.000 belastbaar
+    loser = {**degiro_case(client, ownership="partner_a"), "id": "verlies", "label": "Verlies", "trades": [],
+             "holdings": {"V": 1000}, "instruments": {"V": {"key": "V", "name": "Verliezer ETF"}}}
+    result = advise(client, [winner, loser], {**PRICES, "V": {"year_end": 20, "now": 12}})
+    assert result["orders"][0]["kind"] == "verlies"
+    assert "verlies" in result["summary"] and "€ 200,00" in result["summary"]  # van 200 euro belasting naar 0
+    assert "Klik" not in result["summary"]
