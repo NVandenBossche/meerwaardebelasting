@@ -18,6 +18,7 @@ def matches(upload: Upload) -> bool:
 
 def read(upload: Upload) -> list[Account]:
     account = Account(id="BUX", platform="BUX", label="BUX")
+    orders: dict[tuple[str, str, int], list] = {}
     traded, taxed = defaultdict(Decimal), defaultdict(Decimal)
     for row in csv.DictReader(io.StringIO(upload.content.decode("utf-8-sig"))):
         key = row["Asset Id"]
@@ -27,13 +28,18 @@ def read(upload: Upload) -> list[Account]:
         elif side := SIDES.get(row["Transfer Type"]):
             quantity = abs(Decimal(row["Asset Quantity"]))
             account.instruments.setdefault(key, Instrument(key=key, isin=key, name=row["Asset Name"]))
-            account.trades.append(Trade(
-                instrument=key, date=date.fromisoformat(row["Transaction Time (CET)"][:10]),
-                quantity=side * quantity, price=amount / quantity))
+            # "Order Partial Id: <order> - 2": deeluitvoeringen van één order zijn samen één verrichting
+            order = row["Transaction Description"].rpartition(" - ")[0] or f"rij {len(orders)}"
+            fill = orders.setdefault((order, key, side), [
+                date.fromisoformat(row["Transaction Time (CET)"][:10]), Decimal(0), Decimal(0)])
+            fill[1] += quantity
+            fill[2] += amount
             traded[key] += amount
         elif key and row["Transaction Category"] not in KNOWN:
             account.warnings.append(
                 f"Onbekende verrichting '{row['Transaction Type']}' voor {row['Asset Name']}: kijk die zelf na.")
+    account.trades = [Trade(instrument=key, date=day, quantity=side * quantity, price=amount / quantity)
+                      for (_, key, side), (day, quantity, amount) in orders.items()]
     for key, instrument in account.instruments.items():
         instrument.tob = nearest_tob(taxed[key], traded[key])
     account.holdings = suggested_holdings(account.trades)

@@ -18,12 +18,13 @@ def bux_csv(trades, tob="0.0012") -> bytes:
     writer.writerow({"Transaction Time (CET)": "2026-01-01 10:00:00.000000", "Transaction Category": "deposits",
                      "Transaction Type": "Sepa Deposit", "Transfer Type": "CASH_CREDIT",
                      "Transaction Amount": "1000.0", "Transaction Currency": "EUR"})
-    for day, side, isin, name, quantity, price in trades:
+    for number, (day, side, isin, name, quantity, price, *order) in enumerate(trades):
         amount = float(quantity) * float(price)
         cash = -amount if side == "BUY" else amount
         base = {"Transaction Time (CET)": f"{day} 10:00:00.000000", "Transaction Currency": "EUR",
                 "Asset Id": isin, "Asset Name": name}
         trade = {"Transaction Category": "trades", "Asset Quantity": quantity, "Asset Price": price,
+                 "Transaction Description": f"Order Partial Id: {order[0] if order else f'order-{number} - 1'}",
                  "Asset Currency": "EUR", "Transaction Type": "Buy Trade" if side == "BUY" else "Sell Trade"}
         writer.writerow({**base, **trade, "Transaction Amount": cash,
                          "Transfer Type": "CASH_DEBIT" if side == "BUY" else "CASH_CREDIT"})

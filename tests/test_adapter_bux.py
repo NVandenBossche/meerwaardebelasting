@@ -34,3 +34,12 @@ def test_bux_asks_for_todays_holdings():
 def test_unknown_file_gives_a_readable_error():
     with pytest.raises(UnknownFile, match="vakantie.csv"):
         read_file("vakantie.csv", b"a,b\n1,2\n")
+
+
+def test_bux_partial_fills_of_one_order_are_one_trade():
+    [account] = read_file("bux.csv", bux_csv([
+        ("2026-05-11", "SELL", "IE00TEST0001", "Testfonds Wereld", "1", "120", "order-a - 1"),
+        ("2026-05-11", "SELL", "IE00TEST0001", "Testfonds Wereld", "3", "124", "order-a - 2"),
+        ("2026-05-11", "SELL", "IE00TEST0001", "Testfonds Wereld", "1", "120", "order-b - 1"),
+    ]))
+    assert [(t.quantity, t.price) for t in account.trades] == [(-4, 123), (-1, 120)]
