@@ -1,0 +1,14 @@
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+dist/
+.DS_Store
+
+# Nooit echte exports committen. Alleen de verzonnen voorbeelden mogen mee.
+*.pdf
+*.csv
+*.xls
+*.xlsx
+!voorbeelden/*.pdf
+!voorbeelden/*.csv
