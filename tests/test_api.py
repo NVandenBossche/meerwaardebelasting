@@ -296,7 +296,18 @@ def test_stock_exchange_tax_to_declare_yourself(client):
     assert (float(tax["to_declare"]), tax["deadline"]) == (72, "2027-02-26")
 
 
+def ibkr_account(client):
+    [account] = upload(client, ("ibkr.csv", ibkr_csv([ibkr_trade("2026-05-11", "BUY", "10", "14")],
+                                                       [ibkr_position("10")])))["accounts"]
+    return account
+
+
 def test_ibkr_is_offered_a_default_fee_per_order(client):
     # de waarde zelf is voorlopig; hier telt dat het platform een vaste kost en een percentage heeft
     result = upload(client, ("ibkr.csv", ibkr_csv([ibkr_trade("2026-05-11", "BUY", "10", "14")], [ibkr_position("10")])))
     assert len(result["fees"]["IBKR"]) == 2
+
+
+def test_ibkr_is_mentioned_as_a_foreign_account_for_the_tax_return(client):
+    notes = " ".join(advise(client, [ibkr_account(client)], PRICES)["tax_return"]["notes"])
+    assert "IBKR" in notes

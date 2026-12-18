@@ -21,7 +21,7 @@ DEFAULT_FEES = {
     "IBKR": (Decimal("1.25"), Decimal("0.0005")),  # voorlopig: nog na te kijken in de tarievenlijst van IBKR
 }
 CURRENCY_FEE = {"Saxo BE": Decimal("0.0025")}  # wisselkosten per order buiten de euro; komt boven op de kosten hierboven
-FOREIGN = ("DEGIRO", "BUX", "Saxo NL")
+FOREIGN = ("DEGIRO", "BUX", "Saxo NL", "IBKR")
 
 
 class OwnedAccount(Account):
