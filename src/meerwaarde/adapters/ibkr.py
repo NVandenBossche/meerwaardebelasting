@@ -14,6 +14,9 @@ from .base import NotNeeded, UnknownFile, Upload, warn
 
 SIDES = {"BUY": 1, "SELL": -1}
 REQUIRED = {"POST": "Open Positions", "TRNT": "Trades", "RATE": "Conversion Rates"}
+EXCHANGES = {  # ListingExchange bij IBKR -> beurscode om koersen op te zoeken
+    "IBIS": "xetr", "IBIS2": "xetr", "AEB": "xams", "SBF": "xpar", "ENEXT.BE": "xbru", "BVME": "xmil",
+    "BVME.ETF": "xmil", "LSE": "xlon", "LSEETF": "xlon", "NYSE": "xnys", "NASDAQ": "xnas"}
 
 
 def matches(upload: Upload) -> bool:
@@ -143,8 +146,11 @@ def _is_stock(account: Account, row: dict[str, str]) -> bool:
 
 def _instrument(account: Account, row: dict[str, str]) -> Instrument:
     key = row["ISIN"]
+    exchange = EXCHANGES.get(row.get("ListingExchange"))
+    plain = " " not in row["Symbol"] and "." not in row["Symbol"]  # "BRK B" of "BP." is geen Yahoo-ticker
+    symbol = f"{row['Symbol']}:{exchange}" if exchange and plain else None  # anders zoekt de app op ISIN
     return account.instruments.setdefault(key, Instrument(
-        key=key, isin=key, name=row["Description"], currency=row["CurrencyPrimary"]))
+        key=key, isin=key, name=row["Description"], currency=row["CurrencyPrimary"], symbol=symbol))
 
 
 def _trade(row: dict[str, str], instrument: Instrument, rates: dict[date, Decimal], name: str) -> Trade:

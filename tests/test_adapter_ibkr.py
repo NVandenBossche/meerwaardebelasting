@@ -79,6 +79,21 @@ def test_ibkr_orders_trades_by_date_and_time():
         (date(2026, 1, 2), time(9, 30)), (date(2026, 1, 2), time(16)), (date(2026, 5, 11), time(10))]
 
 
+@pytest.mark.parametrize("listing, exchange", [
+    ("IBIS", "xetr"), ("IBIS2", "xetr"), ("AEB", "xams"), ("SBF", "xpar"), ("ENEXT.BE", "xbru"),
+    ("BVME", "xmil"), ("BVME.ETF", "xmil"), ("LSE", "xlon"), ("LSEETF", "xlon"),
+    ("NYSE", "xnys"), ("NASDAQ", "xnas")])
+def test_ibkr_gives_the_ticker_of_the_listing_exchange(listing, exchange):
+    [account] = read_file("ibkr.csv", ibkr_csv([ibkr_trade("2026-01-02", "BUY", "5", "100", ListingExchange=listing)]))
+    assert account.instruments["IE00TEST0001"].symbol == f"TEST:{exchange}"
+
+
+def test_ibkr_leaves_ticker_and_beurstaks_open_for_an_unknown_exchange():
+    [account] = read_file("ibkr.csv", ibkr_csv([ibkr_trade("2026-01-02", "BUY", "5", "100", ListingExchange="ONBEKEND")]))
+    instrument = account.instruments["IE00TEST0001"]
+    assert (instrument.symbol, instrument.tob) == (None, None)
+
+
 def test_ibkr_converts_usd_trades_at_the_eur_rate_of_the_day_and_keeps_eur_prices():
     [account] = read_file("ibkr.csv", ibkr_csv(
         trades=[ibkr_trade("2026-03-02", "BUY", "5", "110", CurrencyPrimary="USD", FXRateToBase="1"),
@@ -230,6 +245,13 @@ def test_ibkr_counts_a_section_with_only_begin_and_end_as_present():
     content = "\n".join(line for line in lines if not line.startswith('"HEADER","POST"')).encode()
     [account] = read_file("ibkr.csv", content)
     assert account.holdings == {"IE00TEST0001": D(0)}
+
+
+@pytest.mark.parametrize("symbol", ["BRK B", "BP."])
+def test_ibkr_gives_no_ticker_for_a_symbol_that_is_not_plain(symbol):
+    [account] = read_file("ibkr.csv", ibkr_csv([ibkr_trade("2026-01-02", "BUY", "5", "100", Symbol=symbol,
+                                                           ListingExchange="NYSE")]))
+    assert account.instruments["IE00TEST0001"].symbol is None  # dan zoekt de app op ISIN
 
 
 def test_ibkr_keeps_an_account_with_only_cash_rows():
