@@ -70,7 +70,12 @@ def _read(upload: Upload) -> list[Account]:
             continue
         instrument = _instrument(account, row)
         account.holdings.setdefault(instrument.key, Decimal(0))  # geen open positie: alles verkocht
-        orders[account.id, row["IBOrderID"]].append(_trade(row, instrument, rates, upload.name))
+        trade = _trade(row, instrument, rates, upload.name)
+        orders[account.id, row["IBOrderID"]].append(trade)
+        if instrument.currency != "EUR" and (used := _rate_date(trade.date, rates)) > trade.date:
+            warning = (f"{instrument.name}: geen wisselkoers op of vóór {trade.date:%d/%m/%Y}, "
+                       f"dus omgerekend met die van {used:%d/%m/%Y}. Kijk die verrichting na.")
+            warn(account, warning)  # niet per uitvoering herhalen
     for (account_id, _), executions in orders.items():
         accounts[account_id].trades.append(_merge(executions))
     for account in accounts.values():
@@ -103,14 +108,18 @@ def _eur_rates(rows: list[dict[str, str]]) -> dict[date, Decimal]:
             for row in rows if row["FromCurrency"] == "EUR"}
 
 
+def _rate_date(day: date, rates: dict[date, Decimal]) -> date:
+    """De laatste dag met een koers tot en met `day` (IBKR slaat o.a. zaterdagen over), anders de eerste erna."""
+    return max((known for known in rates if known <= day), default=min(rates))
+
+
 def _euro(price: str, row: dict[str, str], day: date, rates: dict[date, Decimal]) -> Decimal:
     """Omgerekend tegen de koers van die dag (rn. 129): eerst naar de basismunt, dan naar euro."""
     if row["CurrencyPrimary"] == "EUR":
         return Decimal(price)  # niet heen en terug rekenen: de prijs blijft exact
     if not rates:
         raise _NoRate
-    known = max(known for known in rates if known <= day)  # IBKR slaat o.a. zaterdagen over
-    return Decimal(price) * Decimal(row["FXRateToBase"]) / rates[known]
+    return Decimal(price) * Decimal(row["FXRateToBase"]) / rates[_rate_date(day, rates)]
 
 
 def _account(accounts: dict[str, Account], row: dict[str, str]) -> Account:

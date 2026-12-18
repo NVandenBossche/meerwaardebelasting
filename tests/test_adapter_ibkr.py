@@ -102,6 +102,19 @@ def test_ibkr_uses_the_latest_earlier_rate_for_a_day_without_one():
     assert account.warnings == []
 
 
+def test_ibkr_warns_when_the_rate_comes_from_a_later_date():
+    usd = dict(CurrencyPrimary="USD", FXRateToBase="1")
+    [account] = read_file("ibkr.csv", ibkr_csv(
+        trades=[ibkr_trade("2026-01-01;100000", "BUY", "5", "110", **usd),
+                ibkr_trade("2026-01-01;110000", "BUY", "5", "121", **usd),
+                ibkr_trade("2026-01-01;120000", "BUY", "5", "7", isin="IE00TEST0002", name="EUROFONDS")],
+        rates=[("2026-01-05", "EUR", "1.3"), ("2026-01-02", "EUR", "1.1")]))
+    assert [t.price for t in account.trades] == [D(100), D(110), D(7)]
+    assert account.warnings == [
+        "TESTFONDS WERELD: geen wisselkoers op of vóór 01/01/2026, dus omgerekend met die van 02/01/2026. "
+        "Kijk die verrichting na."]
+
+
 @pytest.mark.parametrize("code, section", [
     ("POST", "Open Positions"), ("TRNT", "Trades"), ("RATE", "Conversion Rates")])
 def test_ibkr_names_a_missing_section(code, section):
