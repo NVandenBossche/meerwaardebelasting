@@ -6,7 +6,7 @@ in beide staat de sectiecode in de tweede cel. We lezen de kolommen op naam, nie
 import csv
 import io
 from collections import defaultdict
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from ..models import Account, Instrument, Trade
@@ -25,7 +25,20 @@ def _is_activity_statement(upload: Upload) -> bool:
     return upload.text.startswith("Statement,Header")
 
 
+class _NoRate(ValueError):
+    """Een bedrag in een vreemde munt, maar geen enkele koers naar euro."""
+
+
 def read(upload: Upload) -> list[Account]:
+    try:
+        return _read(upload)
+    except _NoRate:
+        raise UnknownFile(f"{upload.name}: er is een bedrag in een vreemde munt, maar de wisselkoers naar EUR "
+                          "ontbreekt in Conversion Rates. Vink die sectie aan in de Flex Query en neem er "
+                          "de euro in mee; de README legt uit hoe.") from None
+
+
+def _read(upload: Upload) -> list[Account]:
     if _is_activity_statement(upload):
         raise NotNeeded(f"{upload.name}: dit Activity Statement is niet nodig. Download in de plaats de "
                         "Activity Flex Query in csv; in de README staat hoe.")
@@ -36,6 +49,7 @@ def read(upload: Upload) -> list[Account]:
     if sections["TRNT"] and all(row.get("LevelOfDetail", "EXECUTION") != "EXECUTION" for row in sections["TRNT"]):
         raise UnknownFile(f"{upload.name}: de Trades in deze Flex Query staan niet op uitvoeringsniveau. "
                           "Vink bij Trades het niveau Uitvoeringen (Executions) aan; de README legt uit hoe.")
+    rates = _eur_rates(sections["RATE"])
     accounts: dict[str, Account] = {}
     orders: defaultdict[tuple[str, str], list[Trade]] = defaultdict(list)  # (rekening, order) -> uitvoeringen
     for row in sections["POST"]:
@@ -56,7 +70,7 @@ def read(upload: Upload) -> list[Account]:
             continue
         instrument = _instrument(account, row)
         account.holdings.setdefault(instrument.key, Decimal(0))  # geen open positie: alles verkocht
-        orders[account.id, row["IBOrderID"]].append(_trade(row, instrument, upload.name))
+        orders[account.id, row["IBOrderID"]].append(_trade(row, instrument, rates, upload.name))
     for (account_id, _), executions in orders.items():
         accounts[account_id].trades.append(_merge(executions))
     for account in accounts.values():
@@ -79,6 +93,21 @@ def _sections(text: str) -> defaultdict[str, list[dict[str, str]]]:
         elif row and row[0] == "DATA":
             sections[row[1]].append(dict(zip(columns[row[1]], row[2:])))
     return sections
+
+
+def _eur_rates(rows: list[dict[str, str]]) -> dict[date, Decimal]:
+    """Wat 1 euro per dag waard is in de basismunt van de rekening (de ToCurrency)."""
+    return {date.fromisoformat(row["Date/Time"]): Decimal(row["Rate"])
+            for row in rows if row["FromCurrency"] == "EUR"}
+
+
+def _euro(price: str, row: dict[str, str], day: date, rates: dict[date, Decimal]) -> Decimal:
+    """Omgerekend tegen de koers van die dag (rn. 129): eerst naar de basismunt, dan naar euro."""
+    if row["CurrencyPrimary"] == "EUR":
+        return Decimal(price)  # niet heen en terug rekenen: de prijs blijft exact
+    if not rates:
+        raise _NoRate
+    return Decimal(price) * Decimal(row["FXRateToBase"]) / rates[day]
 
 
 def _account(accounts: dict[str, Account], row: dict[str, str]) -> Account:
@@ -105,7 +134,7 @@ def _instrument(account: Account, row: dict[str, str]) -> Instrument:
         key=key, isin=key, name=row["Description"], currency=row["CurrencyPrimary"]))
 
 
-def _trade(row: dict[str, str], instrument: Instrument, name: str) -> Trade:
+def _trade(row: dict[str, str], instrument: Instrument, rates: dict[date, Decimal], name: str) -> Trade:
     try:
         moment = datetime.strptime(row["DateTime"], "%Y-%m-%d;%H%M%S")
     except ValueError:
@@ -114,7 +143,7 @@ def _trade(row: dict[str, str], instrument: Instrument, name: str) -> Trade:
                           "(yyyy-MM-dd;HHmmss). De README legt uit hoe.") from None
     quantity = SIDES[row["Buy/Sell"]] * abs(Decimal(row["Quantity"]))
     return Trade(instrument=instrument.key, date=moment.date(), at=moment.time(), quantity=quantity,
-                 price=Decimal(row["TradePrice"]))
+                 price=_euro(row["TradePrice"], row, moment.date(), rates))
 
 
 def _merge(executions: list[Trade]) -> Trade:

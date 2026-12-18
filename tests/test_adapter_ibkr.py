@@ -79,6 +79,14 @@ def test_ibkr_orders_trades_by_date_and_time():
         (date(2026, 1, 2), time(9, 30)), (date(2026, 1, 2), time(16)), (date(2026, 5, 11), time(10))]
 
 
+def test_ibkr_converts_usd_trades_at_the_eur_rate_of_the_day_and_keeps_eur_prices():
+    [account] = read_file("ibkr.csv", ibkr_csv(
+        trades=[ibkr_trade("2026-03-02", "BUY", "5", "110", CurrencyPrimary="USD", FXRateToBase="1"),
+                ibkr_trade("2026-03-03", "BUY", "5", "101.25")],
+        rates=[("2026-03-02", "EUR", "1.1"), ("2026-03-02", "GBP", "1.35"), ("2026-03-03", "EUR", "1.3")]))
+    assert [t.price for t in account.trades] == [D(100), D("101.25")]
+
+
 @pytest.mark.parametrize("code, section", [
     ("POST", "Open Positions"), ("TRNT", "Trades"), ("RATE", "Conversion Rates")])
 def test_ibkr_names_a_missing_section(code, section):
@@ -202,3 +210,10 @@ def test_ibkr_reads_a_file_with_only_cash_rows():
     [account] = read_file("ibkr.csv", ibkr_csv(
         positions=[ibkr_position("900", isin="", name="EUR", AssetClass="CASH")]))
     assert (account.id, account.holdings, account.trades, account.warnings) == ("U0000001", {}, [], [])
+
+
+@pytest.mark.parametrize("rates", [[], [("2026-03-02", "GBP", "1.35")]])
+def test_ibkr_names_a_missing_eur_conversion_rate(rates):
+    content = ibkr_csv(trades=[ibkr_trade("2026-03-02", "BUY", "5", "110", CurrencyPrimary="USD")], rates=rates)
+    with pytest.raises(UnknownFile, match="ibkr.csv.*wisselkoers naar EUR.*Conversion Rates.*README"):
+        read_file("ibkr.csv", content)
