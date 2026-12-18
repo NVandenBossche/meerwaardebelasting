@@ -1,0 +1,62 @@
+"""Interactive Brokers (IBKR): Activity Flex Query als csv, met header- en trailerrecords en sectiecodes.
+
+Elke rij begint met een recordtype. HEADER geeft de kolomnamen van een sectie, DATA is één regel ervan;
+in beide staat de sectiecode in de tweede cel. We lezen de kolommen op naam, niet op plaats.
+"""
+import csv
+import io
+from collections import defaultdict
+from datetime import datetime
+from decimal import Decimal
+
+from ..models import Account, Instrument, Trade
+from .base import Upload
+
+SIDES = {"BUY": 1, "SELL": -1}
+
+
+def matches(upload: Upload) -> bool:
+    return upload.text.lstrip('"').startswith("BOF") and "ClientAccountID" in upload.text
+
+
+def read(upload: Upload) -> list[Account]:
+    sections = _sections(upload.content.decode("utf-8-sig"))
+    accounts: dict[str, Account] = {}
+    for row in sections["TRNT"]:
+        if row["AssetClass"] != "STK":
+            continue
+        account = _account(accounts, row)
+        instrument = _instrument(account, row)
+        account.trades.append(_trade(row, instrument))
+    return list(accounts.values())
+
+
+def _sections(text: str) -> defaultdict[str, list[dict[str, str]]]:
+    """De regels per sectiecode. Secties die we niet nodig hebben, gebruikt niemand."""
+    columns: dict[str, list[str]] = {}
+    sections: defaultdict[str, list] = defaultdict(list)
+    for row in csv.reader(io.StringIO(text)):
+        if row and row[0] == "HEADER":
+            columns[row[1]] = row[2:]
+        elif row and row[0] == "DATA":
+            sections[row[1]].append(dict(zip(columns[row[1]], row[2:])))
+    return sections
+
+
+def _account(accounts: dict[str, Account], row: dict[str, str]) -> Account:
+    account_id = row["ClientAccountID"]
+    return accounts.setdefault(account_id, Account(
+        id=account_id, platform="IBKR", label="Interactive Brokers"))
+
+
+def _instrument(account: Account, row: dict[str, str]) -> Instrument:
+    key = row["ISIN"]
+    return account.instruments.setdefault(key, Instrument(
+        key=key, isin=key, name=row["Description"], currency=row["CurrencyPrimary"]))
+
+
+def _trade(row: dict[str, str], instrument: Instrument) -> Trade:
+    moment = datetime.strptime(row["DateTime"], "%Y-%m-%d;%H%M%S")
+    quantity = SIDES[row["Buy/Sell"]] * abs(Decimal(row["Quantity"]))
+    return Trade(instrument=instrument.key, date=moment.date(), at=moment.time(), quantity=quantity,
+                 price=Decimal(row["TradePrice"]))
