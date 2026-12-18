@@ -107,7 +107,7 @@ def _account(account_id, label, branch, positions, transactions) -> Account:
         _warn(account, f"Volgens het rapport zijn je posities samen € {sum(totals):.0f} waard, maar ik lees er voor € {read:.0f}. "
                        "Kijk na welke positie ontbreekt; de berekening klopt anders niet.")
 
-    expired = []
+    expired, reinvested = [], defaultdict(list)
     for row in transactions:
         if len(row) != 15 or not (day := _date(row[0])) or row[3] in ("Kas", "Cash"):
             continue
@@ -122,6 +122,11 @@ def _account(account_id, label, branch, positions, transactions) -> Account:
             expired.append((key, day, number(row[12])))
         elif compact.startswith(("stocksplit", "aandelensplitsing")):
             account.split_dates[key] = day
+        elif compact.startswith("herbeleggingsdividend"):
+            reinvested[key].append(day)
+        elif compact.startswith("kapitaaluitkering"):
+            _warn(account, f"{name}: er was een kapitaaluitkering. De circulaire zegt niet of die je aankoopprijs verlaagt. "
+                           "Ik reken daar niet mee.")
         elif kind.startswith("Afsplitsing"):
             _warn(account, f"{name}: er was een afsplitsing. Kijk de aankoopprijs zelf na.")
         elif not any(word in compact for word in IGNORED):
@@ -140,7 +145,10 @@ def _account(account_id, label, branch, positions, transactions) -> Account:
             _warn(account, f"{account.instruments[key].name}: afgelopen op {day:%d/%m/%Y}, maar de aankoop "
                            "staat niet in het rapport. Deze verrichting telt niet mee.")
 
-    _add_received_units(account, received)
+    for key, days in reinvested.items():
+        _warn(account, f"{account.instruments[key].name}: op {', '.join(f'{day:%d/%m/%Y}' for day in sorted(days))} werd dividend "
+                       "herbelegd in extra stukken. Het rapport toont niet hoeveel, dus ik tel ze bij de stukken van vóór 2026.")
+    _add_received_units(account, received, reinvested)
     return account
 
 
@@ -155,14 +163,18 @@ def _price(row) -> Decimal:
     return total / abs(quantity)
 
 
-def _add_received_units(account: Account, received) -> None:
-    """Stukken die in 2026 binnenkwamen zonder aankoop, bv. na een afsplitsing."""
+def _add_received_units(account: Account, received, reinvested) -> None:
+    """Stukken die in 2026 binnenkwamen zonder aankoop, bv. na een afsplitsing.
+
+    Koop je bij, dan geeft Saxo de hele positie soms de datum van die aankoop. Dan zijn het oude stukken.
+    """
     for key, lots in received.items():
         if key in account.split_dates:
             continue  # de extra stukken komen uit de splitsing
         bought = sum((t.quantity for t in account.trades if t.instrument == key), Decimal(0))
         missing = account.holdings[key] - bought
-        if missing > 0 and all(opened.year >= 2026 and not merged for opened, _, merged in lots):
+        grown = {t.date for t in account.trades if t.instrument == key and t.quantity > 0} | set(reinvested[key])
+        if missing > 0 and all(opened.year >= 2026 and not merged and opened not in grown for opened, _, merged in lots):
             opened, price, _ = lots[0]
             account.trades.append(Trade(instrument=key, date=opened, quantity=missing, price=price,
                                         note="ontvangen zonder aankoop"))

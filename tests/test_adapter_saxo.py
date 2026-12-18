@@ -113,6 +113,22 @@ def test_units_received_from_a_spin_off_are_not_seen_as_old_holdings():
     assert any("Dochter Inc." in w for w in account.warnings)
 
 
+def test_an_old_position_that_grew_this_year_is_not_seen_as_received_units():
+    # Saxo geeft de hele positie dan de datum van de laatste aankoop, met een gemiddelde openingskoers
+    share = ("Voorbeeld NV", "BE00TEST0001", "VBN:xbru", "EUR", "10-aug-2026", "100", "1,0000", "20,0000", "40,0000")
+    account = read([share], [buy("Voorbeeld NV", "10", "38,000", "-380,00", product="Aandelen")])
+    assert ([t.quantity for t in account.trades], account.warnings) == ([10], [])
+
+
+def test_units_from_a_reinvested_dividend_are_reported():
+    share = ("Voorbeeld NV", "BE00TEST0001", "VBN:xbru", "EUR", "10-aug-2026", "100", "1,0000", "20,0000", "40,0000")
+    dividend = ("10-aug-2026", "Aandelen", "Voorbeeld NV", "EUR", "Herbeleggingsdi\nvidend", "-", "0,000", "1,0000", "2,00", "0")
+    account = read([share], [dividend])
+    assert account.trades == []
+    [warning] = account.warnings
+    assert "Voorbeeld NV" in warning and "dividend" in warning
+
+
 def test_dividends_and_cash_are_ignored():
     rows = [("01-sep-2026", "ETF", "Voorbeeld Wereld\nUCITS ETF", "EUR", "Cashdividend", "-", "0,000", "1,0000", "5,00", "0"),
             ("01-sep-2026", "Kas", "", "EUR", "Service fee", "-", "0,000", "1,0000", "-10,00", "0")]
