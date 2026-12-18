@@ -31,6 +31,17 @@ def test_ibkr_takes_holdings_from_the_open_positions():
     assert account.instruments["IE00TEST0003"].name == "OUD FONDS"
 
 
+def test_ibkr_gives_one_account_per_account_id():
+    accounts = read_file("ibkr.csv", ibkr_csv(
+        trades=[ibkr_trade("2026-01-02", "BUY", "5", "100"),
+                ibkr_trade("2026-01-05", "BUY", "2", "101", account="U0000002")],
+        positions=[ibkr_position("5"), ibkr_position("2", account="U0000002")]))
+    assert [(a.id, a.label) for a in accounts] == [
+        ("U0000001", "Interactive Brokers U0000001"), ("U0000002", "Interactive Brokers U0000002")]
+    assert [a.holdings["IE00TEST0001"] for a in accounts] == [D(5), D(2)]
+    assert [[t.quantity for t in a.trades] for a in accounts] == [[D(5)], [D(2)]]
+
+
 def test_ibkr_extra_sections_change_nothing():
     trades = [ibkr_trade("2026-01-02", "BUY", "5", "100")]
     positions = [ibkr_position("5")]

@@ -38,6 +38,9 @@ def read(upload: Upload) -> list[Account]:
         instrument = _instrument(account, row)
         account.holdings.setdefault(instrument.key, Decimal(0))  # geen open positie: alles verkocht
         account.trades.append(_trade(row, instrument))
+    if len(accounts) > 1:
+        for account in accounts.values():
+            account.label = f"{account.label} {account.id}"
     return list(accounts.values())
 
 
