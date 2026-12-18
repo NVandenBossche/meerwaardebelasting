@@ -87,6 +87,14 @@ def test_isin_search_prefers_a_listing_in_euro():
     assert (quote.year_end, quote.source) == (D("111.5"), "Yahoo Finance, VBLD.AS")
 
 
+def test_a_symbol_the_source_does_not_know_is_searched_by_isin():
+    # sommige platformen schrijven een beurscode anders, bv. VBIb in plaats van VBI-B
+    source = client({"VBI-B": chart("EUR", YEAR_END, 11.1), "VBI.SG": chart("EUR", {"2026-01-02": 9.0}, 11.0)},
+                    {"US00TEST0001": ["VBI.SG", "VBI-B"]})
+    quote = lookup(Instrument(key="X", isin="US00TEST0001", name="Voorbeeld Inc. B", symbol="VBIb:xnys"), source)
+    assert (quote.year_end, quote.source) == (D("9.96"), "Yahoo Finance, VBI-B")  # zelfde beurs eerst
+
+
 def test_price_far_from_the_last_trade_is_rejected():
     # dezelfde beurscode kan op een andere beurs een heel ander effect zijn
     source = client({"VBLD.L": chart("USD", {"2025-12-31": 1.0}, 1.0),
