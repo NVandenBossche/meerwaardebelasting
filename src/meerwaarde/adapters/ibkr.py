@@ -10,7 +10,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from ..models import Account, Instrument, Trade
-from .base import Upload
+from .base import UnknownFile, Upload
 
 SIDES = {"BUY": 1, "SELL": -1}
 
@@ -21,6 +21,9 @@ def matches(upload: Upload) -> bool:
 
 def read(upload: Upload) -> list[Account]:
     sections = _sections(upload.content.decode("utf-8-sig"))
+    if sections["TRNT"] and all(row.get("LevelOfDetail", "EXECUTION") != "EXECUTION" for row in sections["TRNT"]):
+        raise UnknownFile(f"{upload.name}: de Trades in deze Flex Query staan niet op uitvoeringsniveau. "
+                          "Vink bij Trades het niveau Uitvoeringen (Executions) aan; de README legt uit hoe.")
     accounts: dict[str, Account] = {}
     for row in sections["POST"]:
         # Lot-regels zijn een uitsplitsing van de samenvatting: ze zouden de positie dubbel tellen.
@@ -32,6 +35,9 @@ def read(upload: Upload) -> list[Account]:
         key = _instrument(account, row).key
         account.holdings[key] = account.holdings.get(key, Decimal(0)) + Decimal(row["Quantity"])
     for row in sections["TRNT"]:
+        # Een query kan ook order- of samenvattingsregels hebben: die zouden dubbel tellen.
+        if row.get("LevelOfDetail", "EXECUTION") != "EXECUTION":
+            continue
         if row["AssetClass"] != "STK":
             continue
         account = _account(accounts, row)

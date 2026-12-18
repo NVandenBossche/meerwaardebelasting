@@ -2,8 +2,9 @@
 from datetime import date, time
 from decimal import Decimal as D
 
+import pytest
 from fakes import ibkr_csv, ibkr_position, ibkr_trade
-from meerwaarde.adapters import read_file
+from meerwaarde.adapters import UnknownFile, read_file
 
 
 def test_ibkr_reads_eur_executions_without_costs():
@@ -49,6 +50,14 @@ def test_ibkr_extra_sections_change_nothing():
             == read_file("ibkr.csv", ibkr_csv(trades, positions)))
 
 
+def test_ibkr_counts_only_execution_rows():
+    [account] = read_file("ibkr.csv", ibkr_csv([
+        ibkr_trade("2026-01-02;093005", "BUY", "10", "101.25", IBOrderID="1", LevelOfDetail="ORDER"),
+        ibkr_trade("2026-01-02;093005", "BUY", "10", "101.25", IBOrderID="1"),
+    ]))
+    assert [(t.quantity, t.price) for t in account.trades] == [(D(10), D("101.25"))]
+
+
 def test_ibkr_counts_only_summary_rows_of_the_open_positions():
     [account] = read_file("ibkr.csv", ibkr_csv(positions=[
         ibkr_position("5", LevelOfDetail="LOT"), ibkr_position("7", LevelOfDetail="LOT"),
@@ -59,3 +68,9 @@ def test_ibkr_counts_only_summary_rows_of_the_open_positions():
 def test_ibkr_counts_open_positions_without_level_of_detail_as_summary():
     [account] = read_file("ibkr.csv", ibkr_csv(positions=[ibkr_position("12")], position_level=False))
     assert account.holdings == {"IE00TEST0001": D(12)}
+
+
+def test_ibkr_names_trades_that_are_not_at_execution_level():
+    content = ibkr_csv([ibkr_trade("2026-01-02", "BUY", "5", "100", LevelOfDetail="ORDER")])
+    with pytest.raises(UnknownFile, match="ibkr.csv.*Uitvoeringen.*Executions.*README"):
+        read_file("ibkr.csv", content)
