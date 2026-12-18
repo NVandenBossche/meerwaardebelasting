@@ -19,7 +19,7 @@ MONTHS = {m: i for i, m in enumerate(
     ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"], 1)}
 TITLE = re.compile(r"^(Posities|Transacties|Gesloten posities)\s*-\s*(.+?)\s*\((\d+/\w+)\)", re.M)
 ISIN = re.compile(r"\(ISIN:\s*([A-Z]{2}[A-Z0-9]{9}\d)\s*\)")
-IGNORED = ("dividend", "lending", "coupon", "service fee", "storting", "opname", "overige gebeurtenis", "rente")
+IGNORED = ("dividend", "lending", "coupon", "servicefee", "storting", "opname", "overigegebeurtenis", "rente")
 
 
 def matches(upload: Upload) -> bool:
@@ -112,6 +112,7 @@ def _account(account_id, label, branch, positions, transactions) -> Account:
         if len(row) != 15 or not (day := _date(row[0])) or row[3] in ("Kas", "Cash"):
             continue
         name, kind = row[4], row[6]
+        compact = kind.lower().replace(" ", "")  # Saxo breekt lange woorden af: "Aandelensplitsin g"
         key = keys.setdefault(_normal(name), _normal(name))
         instrument = account.instruments.setdefault(key, Instrument(key=key, name=name, currency=row[5]))
         instrument.tob = instrument.tob or _tob(row, branch)
@@ -119,11 +120,11 @@ def _account(account_id, label, branch, positions, transactions) -> Account:
             account.trades.append(Trade(instrument=key, date=day, quantity=number(row[8]), price=_price(row)))
         elif kind.startswith("Aflossing"):
             expired.append((key, day, number(row[12])))
-        elif kind.startswith("Stock split"):
+        elif compact.startswith(("stocksplit", "aandelensplitsing")):
             account.split_dates[key] = day
         elif kind.startswith("Afsplitsing"):
             _warn(account, f"{name}: er was een afsplitsing. Kijk de aankoopprijs zelf na.")
-        elif not any(word in kind.lower() for word in IGNORED):
+        elif not any(word in compact for word in IGNORED):
             _warn(account, f"{name}: onbekende verrichting '{kind}' op {day:%d/%m/%Y}. Kijk die zelf na.")
 
     account.trades.reverse()  # het rapport begint met de nieuwste verrichting en toont geen uur

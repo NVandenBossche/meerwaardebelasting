@@ -88,9 +88,11 @@ def test_expired_turbo_counts_as_a_sale_of_the_whole_position():
     assert any("100 stuks" in w and "vóór 2026" in w for w in account.warnings)  # het rapport toont het aantal niet
 
 
-def test_split_is_reported_because_the_ratio_is_missing():
-    split = ("23-feb-2026", "ETF", "Voorbeeld Wereld\nUCITS ETF", "EUR", "Stock split", "-", "0,000", "-", "0,00", "0")
-    assert read([WORLD], [split]).split_dates == {"IE00TEST0001": date(2026, 2, 23)}
+@pytest.mark.parametrize("label", ["Stock split", "Aandelensplitsin\ng"])  # Saxo breekt lange woorden af
+def test_split_is_reported_because_the_ratio_is_missing(label):
+    split = ("23-feb-2026", "ETF", "Voorbeeld Wereld\nUCITS ETF", "EUR", label, "-", "0,000", "-", "0,00", "0")
+    account = read([WORLD], [split])
+    assert (account.split_dates, account.warnings) == ({"IE00TEST0001": date(2026, 2, 23)}, [])
 
 
 def test_units_from_a_split_are_not_seen_as_received_units():
