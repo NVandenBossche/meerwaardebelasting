@@ -10,7 +10,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from ..models import Account, Instrument, Trade
-from .base import NotNeeded, UnknownFile, Upload
+from .base import NotNeeded, UnknownFile, Upload, warn
 
 SIDES = {"BUY": 1, "SELL": -1}
 REQUIRED = {"POST": "Open Positions", "TRNT": "Trades", "RATE": "Conversion Rates"}
@@ -42,18 +42,18 @@ def read(upload: Upload) -> list[Account]:
         # Lot-regels zijn een uitsplitsing van de samenvatting: ze zouden de positie dubbel tellen.
         if row.get("LevelOfDetail", "SUMMARY") != "SUMMARY":
             continue
-        if row["AssetClass"] != "STK":
+        account = _account(accounts, row)  # ook een rekening met enkel geld of opties blijft een rekening
+        if not _is_stock(account, row):
             continue
-        account = _account(accounts, row)
         key = _instrument(account, row).key
         account.holdings[key] = account.holdings.get(key, Decimal(0)) + Decimal(row["Quantity"])
     for row in sections["TRNT"]:
         # Een query kan ook order- of samenvattingsregels hebben: die zouden dubbel tellen.
         if row.get("LevelOfDetail", "EXECUTION") != "EXECUTION":
             continue
-        if row["AssetClass"] != "STK":
-            continue
         account = _account(accounts, row)
+        if not _is_stock(account, row):
+            continue
         instrument = _instrument(account, row)
         account.holdings.setdefault(instrument.key, Decimal(0))  # geen open positie: alles verkocht
         orders[account.id, row["IBOrderID"]].append(_trade(row, instrument, upload.name))
@@ -85,6 +85,18 @@ def _account(accounts: dict[str, Account], row: dict[str, str]) -> Account:
     account_id = row["ClientAccountID"]
     return accounts.setdefault(account_id, Account(
         id=account_id, platform="IBKR", label="Interactive Brokers", holdings_known=True))
+
+
+def _is_stock(account: Account, row: dict[str, str]) -> bool:
+    """Aandeel of ETF. Geld (ook een wisselverrichting) slaan we stil over, al de rest met een waarschuwing.
+
+    Eén waarschuwing per effect, op de omschrijving, want een optie heeft geen ISIN."""
+    if row["AssetClass"] == "STK":
+        return True
+    if row["AssetClass"] != "CASH":
+        warn(account, f"{row['Description']}: dit is geen aandeel of ETF ({row['AssetClass']}), "
+                      "dus ik reken het niet mee. Reken dit zelf na.")
+    return False
 
 
 def _instrument(account: Account, row: dict[str, str]) -> Instrument:

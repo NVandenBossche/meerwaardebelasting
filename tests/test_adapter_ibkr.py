@@ -106,6 +106,57 @@ def test_ibkr_activity_statement_is_not_needed():
         read_file("activiteit.csv", content)
 
 
+def test_ibkr_skips_currency_conversions_silently():
+    [account] = read_file("ibkr.csv", ibkr_csv([
+        ibkr_trade("2026-01-02", "BUY", "5", "100"),
+        ibkr_trade("2026-01-05", "SELL", "500", "1.1", isin="", name="EUR.USD", AssetClass="CASH"),
+    ]))
+    assert [t.instrument for t in account.trades] == ["IE00TEST0001"]
+    assert list(account.instruments) == ["IE00TEST0001"]
+    assert account.warnings == []
+
+
+def test_ibkr_warns_once_per_instrument_about_option_trades():
+    option = {"isin": "", "name": "TEST 20MAR26 100 C", "AssetClass": "OPT"}
+    [account] = read_file("ibkr.csv", ibkr_csv([
+        ibkr_trade("2026-01-02", "BUY", "1", "2.5", **option),
+        ibkr_trade("2026-03-20", "SELL", "1", "0", TransactionType="BookTrade", **option),
+        ibkr_trade("2026-04-01", "BUY", "1", "3", isin="", name="TEST 19JUN26 90 P", AssetClass="OPT"),
+    ]))
+    assert (account.trades, account.instruments, account.holdings) == ([], {}, {})
+    assert account.warnings == [
+        "TEST 20MAR26 100 C: dit is geen aandeel of ETF (OPT), dus ik reken het niet mee. Reken dit zelf na.",
+        "TEST 19JUN26 90 P: dit is geen aandeel of ETF (OPT), dus ik reken het niet mee. Reken dit zelf na."]
+
+
+def test_ibkr_warns_about_an_open_option_position():
+    option = {"isin": "", "name": "TEST 18DEC26 100 C", "AssetClass": "OPT"}
+    [account] = read_file("ibkr.csv", ibkr_csv(
+        trades=[ibkr_trade("2026-01-02", "BUY", "1", "2.5", **option)],
+        positions=[ibkr_position("1", **option)]))
+    assert (account.instruments, account.holdings) == ({}, {})
+    assert [w.split(":")[0] for w in account.warnings] == ["TEST 18DEC26 100 C"]
+
+
+def test_ibkr_shows_the_warning_for_an_account_with_only_an_option_position():
+    [account] = read_file("ibkr.csv", ibkr_csv(
+        positions=[ibkr_position("1", isin="", name="TEST 18DEC26 100 C", AssetClass="OPT")]))
+    assert (account.id, account.holdings) == ("U0000001", {})
+    assert [w.split(":")[0] for w in account.warnings] == ["TEST 18DEC26 100 C"]
+
+
+@pytest.mark.parametrize("asset_class", ["FUT", "CFD", "WAR", "BOND"])
+def test_ibkr_warns_about_every_other_asset_class(asset_class):
+    other = {"name": "TEST ANDERS", "AssetClass": asset_class}
+    [account] = read_file("ibkr.csv", ibkr_csv(
+        trades=[ibkr_trade("2026-01-02", "BUY", "1", "10", **other),
+                ibkr_trade("2026-02-02", "BUY", "1", "11", **other)],
+        positions=[ibkr_position("2", **other)]))
+    assert (account.trades, account.instruments, account.holdings) == ([], {}, {})
+    assert account.warnings == [
+        f"TEST ANDERS: dit is geen aandeel of ETF ({asset_class}), dus ik reken het niet mee. Reken dit zelf na."]
+
+
 def test_ibkr_counts_only_summary_rows_of_the_open_positions():
     [account] = read_file("ibkr.csv", ibkr_csv(positions=[
         ibkr_position("5", LevelOfDetail="LOT"), ibkr_position("7", LevelOfDetail="LOT"),
@@ -135,3 +186,19 @@ def test_ibkr_counts_a_section_with_only_begin_and_end_as_present():
     content = "\n".join(line for line in lines if not line.startswith('"HEADER","POST"')).encode()
     [account] = read_file("ibkr.csv", content)
     assert account.holdings == {"IE00TEST0001": D(0)}
+
+
+def test_ibkr_keeps_an_account_with_only_cash_rows():
+    accounts = read_file("ibkr.csv", ibkr_csv(
+        trades=[ibkr_trade("2026-01-02", "BUY", "5", "100", account="U0000002"),
+                ibkr_trade("2026-01-05", "SELL", "500", "1.1", isin="", name="EUR.USD", AssetClass="CASH")],
+        positions=[ibkr_position("5", account="U0000002"),
+                   ibkr_position("900", isin="", name="EUR", AssetClass="CASH")]))
+    assert [(a.id, a.label) for a in accounts] == [
+        ("U0000002", "Interactive Brokers U0000002"), ("U0000001", "Interactive Brokers U0000001")]
+
+
+def test_ibkr_reads_a_file_with_only_cash_rows():
+    [account] = read_file("ibkr.csv", ibkr_csv(
+        positions=[ibkr_position("900", isin="", name="EUR", AssetClass="CASH")]))
+    assert (account.id, account.holdings, account.trades, account.warnings) == ("U0000001", {}, [], [])
