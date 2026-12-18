@@ -22,11 +22,21 @@ def matches(upload: Upload) -> bool:
 def read(upload: Upload) -> list[Account]:
     sections = _sections(upload.content.decode("utf-8-sig"))
     accounts: dict[str, Account] = {}
+    for row in sections["POST"]:
+        # Lot-regels zijn een uitsplitsing van de samenvatting: ze zouden de positie dubbel tellen.
+        if row.get("LevelOfDetail", "SUMMARY") != "SUMMARY":
+            continue
+        if row["AssetClass"] != "STK":
+            continue
+        account = _account(accounts, row)
+        key = _instrument(account, row).key
+        account.holdings[key] = account.holdings.get(key, Decimal(0)) + Decimal(row["Quantity"])
     for row in sections["TRNT"]:
         if row["AssetClass"] != "STK":
             continue
         account = _account(accounts, row)
         instrument = _instrument(account, row)
+        account.holdings.setdefault(instrument.key, Decimal(0))  # geen open positie: alles verkocht
         account.trades.append(_trade(row, instrument))
     return list(accounts.values())
 
@@ -46,7 +56,7 @@ def _sections(text: str) -> defaultdict[str, list[dict[str, str]]]:
 def _account(accounts: dict[str, Account], row: dict[str, str]) -> Account:
     account_id = row["ClientAccountID"]
     return accounts.setdefault(account_id, Account(
-        id=account_id, platform="IBKR", label="Interactive Brokers"))
+        id=account_id, platform="IBKR", label="Interactive Brokers", holdings_known=True))
 
 
 def _instrument(account: Account, row: dict[str, str]) -> Instrument:

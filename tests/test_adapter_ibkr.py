@@ -19,8 +19,32 @@ def test_ibkr_reads_eur_executions_without_costs():
         ("IE00TEST0001", date(2026, 5, 11), time(15, 30), D(-4), D("120.5"))]
 
 
+def test_ibkr_takes_holdings_from_the_open_positions():
+    [account] = read_file("ibkr.csv", ibkr_csv(
+        trades=[ibkr_trade("2026-01-02", "BUY", "5", "100"),
+                ibkr_trade("2026-02-02", "BUY", "3", "50", isin="IE00TEST0002", name="VERKOCHT FONDS"),
+                ibkr_trade("2026-03-02", "SELL", "3", "55", isin="IE00TEST0002", name="VERKOCHT FONDS")],
+        positions=[ibkr_position("12"),
+                   ibkr_position("7.5", isin="IE00TEST0003", name="OUD FONDS")]))
+    assert account.holdings_known is True
+    assert account.holdings == {"IE00TEST0001": D(12), "IE00TEST0002": D(0), "IE00TEST0003": D("7.5")}
+    assert account.instruments["IE00TEST0003"].name == "OUD FONDS"
+
+
 def test_ibkr_extra_sections_change_nothing():
     trades = [ibkr_trade("2026-01-02", "BUY", "5", "100")]
     positions = [ibkr_position("5")]
     assert (read_file("ibkr.csv", ibkr_csv(trades, positions, extra_sections=True))
             == read_file("ibkr.csv", ibkr_csv(trades, positions)))
+
+
+def test_ibkr_counts_only_summary_rows_of_the_open_positions():
+    [account] = read_file("ibkr.csv", ibkr_csv(positions=[
+        ibkr_position("5", LevelOfDetail="LOT"), ibkr_position("7", LevelOfDetail="LOT"),
+        ibkr_position("12")]))
+    assert account.holdings == {"IE00TEST0001": D(12)}
+
+
+def test_ibkr_counts_open_positions_without_level_of_detail_as_summary():
+    [account] = read_file("ibkr.csv", ibkr_csv(positions=[ibkr_position("12")], position_level=False))
+    assert account.holdings == {"IE00TEST0001": D(12)}

@@ -63,7 +63,7 @@ def ibkr_position(quantity, price="100", isin="IE00TEST0001", name="TESTFONDS WE
         "ReportDate": "2026-12-16", "Quantity": quantity, "MarkPrice": price, "LevelOfDetail": "SUMMARY", **columns})
 
 
-def ibkr_csv(trades=(), positions=(), rates=(), base="USD", extra_sections=False) -> bytes:
+def ibkr_csv(trades=(), positions=(), rates=(), base="USD", extra_sections=False, position_level=True) -> bytes:
     """Activity Flex Query met header- en trailerrecords. rates: (datum, munt, koers naar de basismunt)"""
     out = io.StringIO()
     writer = csv.writer(out, quoting=csv.QUOTE_ALL)
@@ -80,7 +80,8 @@ def ibkr_csv(trades=(), positions=(), rates=(), base="USD", extra_sections=False
     writer.writerow(["BOF", accounts[0], "Voorbeeld", "AF"])
     for account in accounts:
         writer.writerow(["BOA", account])
-        section("POST", "Position; trade date basis", IBKR_POSITIONS,
+        section("POST", "Position; trade date basis",
+                IBKR_POSITIONS if position_level else IBKR_POSITIONS[:-1],
                 [row for row in positions if row["ClientAccountID"] == account])
         section("TRNT", "Trades; trade date basis", IBKR_TRADES,
                 [row for row in trades if row["ClientAccountID"] == account])
