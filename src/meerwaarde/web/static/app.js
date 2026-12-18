@@ -236,7 +236,7 @@ async function fetchPrices() {
   }
   for (const account of state.accounts) for (const [key, price] of Object.entries(account.last_prices)) {
     state.prices[key] ??= {};
-    if (state.prices[key].now == null) Object.assign(state.prices[key], { now: price, source: "je Saxo-rapport" });
+    if (state.prices[key].now == null) Object.assign(state.prices[key], { now: price, source: `je export van ${account.platform}` });
   }
   drawAccounts(); drawPrices(); calculate();
 }
