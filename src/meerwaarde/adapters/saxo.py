@@ -44,10 +44,10 @@ def read(upload: Upload) -> list[Account]:
 
 def _rows(page) -> list[list[str]]:
     """Alle tabelrijen van een pagina; elke rij is een lijst met de tekst per cel."""
-    lines = defaultdict(list)
+    lines = defaultdict(set)  # op een vervolgpagina staat de bovenste lijn er dubbel
     for rect in page.rects:
         if rect["height"] < 2.5 and rect["width"] > 3 and rect["x0"] > 20:
-            lines[round(rect["top"])].append((rect["x0"], rect["x1"]))
+            lines[round(rect["top"])].add((round(rect["x0"]), round(rect["x1"])))
     tops = sorted(top for top, cells in lines.items() if len(cells) >= 10)
     words = page.extract_words(x_tolerance=1)
     rows = []
@@ -87,9 +87,13 @@ def _account(account_id, label, branch, positions, transactions) -> Account:
     keys: dict[str, str] = {}  # genormaliseerde naam -> sleutel
     received: dict[str, list] = defaultdict(list)
 
+    totals, read = [], Decimal(0)
     for row in positions:
+        if len(row) == 12 and row[0] == "Totaal" and row[11] != "-":
+            totals.append(number(row[11]))
         if len(row) != 12 or not (opened := _date(row[4])):
             continue
+        read += number(row[11])
         name = re.sub(r"\s+", " ", ISIN.sub("", row[0]).replace("*", "")).strip()
         isin = found[1] if (found := ISIN.search(row[0])) else None
         key = keys.setdefault(_normal(name), isin or _normal(name))
@@ -99,6 +103,9 @@ def _account(account_id, label, branch, positions, transactions) -> Account:
         account.holdings[key] = account.holdings.get(key, Decimal(0)) + quantity
         account.last_prices[key] = number(row[8]) * fx
         received[key].append((opened, number(row[7]) * fx, "*" in row[0]))
+    if totals and abs(sum(totals) - read) > 1:
+        _warn(account, f"Volgens het rapport zijn je posities samen € {sum(totals):.0f} waard, maar ik lees er voor € {read:.0f}. "
+                       "Kijk na welke positie ontbreekt; de berekening klopt anders niet.")
 
     expired = []
     for row in transactions:

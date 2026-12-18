@@ -73,12 +73,15 @@ POSITION_X = [26, 106, 163, 231, 291, 351, 403, 489, 558, 627, 689, 749, 822]
 TRADE_X = [26, 73, 120, 163, 209, 280, 333, 388, 439, 481, 532, 600, 650, 703, 752, 801]
 
 
-def _grid(canvas, height, columns, rows, top):
-    """Tekent een tabel zoals Saxo: cellen met meerdere regels, gescheiden door dunne lijnen."""
+def _grid(canvas, height, columns, rows, top, continued=False):
+    """Tekent een tabel zoals Saxo: cellen met meerdere regels, gescheiden door dunne lijnen.
+    Op een vervolgpagina staat de bovenste lijn er dubbel."""
     def line(y):
         for left, right in zip(columns, columns[1:]):
             canvas.rect(left, height - y - 0.2, right - left, 0.2, stroke=0, fill=1)
     line(top)
+    if continued:
+        line(top)
     for row in rows:
         size = 12 * max(str(cell).count("\n") + 1 for cell in row) + 6
         for left, cell in zip(columns, row):
@@ -90,8 +93,8 @@ def _grid(canvas, height, columns, rows, top):
         line(top)
 
 
-def saxo_pdf(name, account_id, positions, transactions, branch="BE") -> bytes:
-    """positions: (naam, isin, symbool, munt, datum, aantal, wisselkoers, openingskoers, koers[, ster])
+def saxo_pdf(name, account_id, positions, transactions, branch="BE", per_page=9, total=None) -> bytes:
+    """positions: (naam, isin, symbool, munt, datum, aantal, wisselkoers, openingskoers, koers[, ster]), elk 1 euro waard
     transactions: (datum, product, naam, munt, type, aantal, koers, wisselkoers, boeking, kosten)"""
     width, height = 842, 595
     buffer, canvas = _canvas((width, height))
@@ -107,14 +110,15 @@ def saxo_pdf(name, account_id, positions, transactions, branch="BE") -> bytes:
     page("Voorbeeld Belegger")
     canvas.showPage()
 
-    page(f"Posities - {name} ({account_id}), EUR")
     rows = []
     for title, isin, symbol, currency, day, quantity, fx, opened, price, *star in positions:
         rows.append([f"{title}\n(ISIN: {isin}){' *' if star else ''}", symbol, "1000000001", currency, day,
                      quantity, fx, opened, price, "1,00%", "1,00", "1,00"])
-    rows.append(["Totaal"] + ["-"] * 11)
-    _grid(canvas, height, POSITION_X, rows, 240)
-    canvas.showPage()
+    rows.append(["Totaal"] + ["-"] * 10 + [f"{len(positions) if total is None else total},00"])
+    for start in range(0, len(rows), per_page):
+        page(f"Posities - {name} ({account_id}), EUR")
+        _grid(canvas, height, POSITION_X, rows[start:start + per_page], 170 if start else 240, continued=start > 0)
+        canvas.showPage()
 
     page(f"Transacties - {name} ({account_id}), EUR")
     rows = [["Totaal"] + ["-"] * 14]

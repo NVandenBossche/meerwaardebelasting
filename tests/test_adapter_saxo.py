@@ -12,8 +12,8 @@ WORLD = ("Voorbeeld Wereld\nUCITS ETF", "IE00TEST0001", "VBLD:xpar", "EUR", "02-
 ID = "11111/2222222EUR"
 
 
-def read(positions=(), transactions=(), branch="BE"):
-    [account] = read_file("rapport.pdf", saxo_pdf("Spaarpot", ID, positions, transactions, branch))
+def read(positions=(), transactions=(), branch="BE", **layout):
+    [account] = read_file("rapport.pdf", saxo_pdf("Spaarpot", ID, positions, transactions, branch, **layout))
     return account
 
 
@@ -32,6 +32,19 @@ def test_holdings_come_from_the_positions():
     assert account.holdings == {"IE00TEST0001": D("1250.5")}
     assert account.instruments["IE00TEST0001"].name == "Voorbeeld Wereld UCITS ETF"
     assert account.instruments["IE00TEST0001"].symbol == "VBLD:xpar"
+
+
+def test_the_first_position_on_every_page_is_read():
+    positions = [(f"Voorbeeld {n}", f"US00TEST000{n}", f"VB{n}:xnys", "EUR", "15-mrt-2022", "10", "1,0000", "10,00", "20,00")
+                 for n in range(1, 6)]
+    account = read(positions, per_page=2)
+    assert list(account.holdings) == [f"US00TEST000{n}" for n in range(1, 6)]
+    assert account.warnings == []
+
+
+def test_a_total_that_does_not_match_the_positions_is_reported():
+    [warning] = read([WORLD], total=3).warnings
+    assert "€ 3" in warning and "€ 1" in warning
 
 
 def test_report_price_is_kept_as_fallback_in_euro():
