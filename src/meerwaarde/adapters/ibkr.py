@@ -47,6 +47,8 @@ def read(upload: Upload) -> list[Account]:
         orders[account.id, row["IBOrderID"]].append(_trade(row, instrument))
     for (account_id, _), executions in orders.items():
         accounts[account_id].trades.append(_merge(executions))
+    for account in accounts.values():
+        account.trades.sort(key=lambda t: (t.date, t.at))  # FIFO neemt de oudste stukken eerst
     if len(accounts) > 1:
         for account in accounts.values():
             account.label = f"{account.label} {account.id}"
