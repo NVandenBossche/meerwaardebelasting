@@ -97,6 +97,8 @@ def _sections(text: str) -> defaultdict[str, list[dict[str, str]]]:
 
 def _eur_rates(rows: list[dict[str, str]]) -> dict[date, Decimal]:
     """Wat 1 euro per dag waard is in de basismunt van de rekening (de ToCurrency)."""
+    if any(row["ToCurrency"] == "EUR" for row in rows):
+        return {date.min: Decimal(1)}  # de basismunt is de euro
     return {date.fromisoformat(row["Date/Time"]): Decimal(row["Rate"])
             for row in rows if row["FromCurrency"] == "EUR"}
 

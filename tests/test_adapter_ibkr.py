@@ -87,6 +87,13 @@ def test_ibkr_converts_usd_trades_at_the_eur_rate_of_the_day_and_keeps_eur_price
     assert [t.price for t in account.trades] == [D(100), D("101.25")]
 
 
+def test_ibkr_needs_no_eur_rate_with_eur_as_base_currency():
+    [account] = read_file("ibkr.csv", ibkr_csv(
+        trades=[ibkr_trade("2026-03-02", "BUY", "5", "110", CurrencyPrimary="USD", FXRateToBase="0.9")],
+        rates=[("2026-03-02", "USD", "0.9")], base="EUR"))
+    assert [t.price for t in account.trades] == [D(99)]
+
+
 def test_ibkr_uses_the_latest_earlier_rate_for_a_day_without_one():
     [account] = read_file("ibkr.csv", ibkr_csv(
         trades=[ibkr_trade("2026-03-07", "BUY", "5", "110", CurrencyPrimary="USD", FXRateToBase="1")],
