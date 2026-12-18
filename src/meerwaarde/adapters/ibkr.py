@@ -56,7 +56,7 @@ def read(upload: Upload) -> list[Account]:
         account = _account(accounts, row)
         instrument = _instrument(account, row)
         account.holdings.setdefault(instrument.key, Decimal(0))  # geen open positie: alles verkocht
-        orders[account.id, row["IBOrderID"]].append(_trade(row, instrument))
+        orders[account.id, row["IBOrderID"]].append(_trade(row, instrument, upload.name))
     for (account_id, _), executions in orders.items():
         accounts[account_id].trades.append(_merge(executions))
     for account in accounts.values():
@@ -93,8 +93,13 @@ def _instrument(account: Account, row: dict[str, str]) -> Instrument:
         key=key, isin=key, name=row["Description"], currency=row["CurrencyPrimary"]))
 
 
-def _trade(row: dict[str, str], instrument: Instrument) -> Trade:
-    moment = datetime.strptime(row["DateTime"], "%Y-%m-%d;%H%M%S")
+def _trade(row: dict[str, str], instrument: Instrument, name: str) -> Trade:
+    try:
+        moment = datetime.strptime(row["DateTime"], "%Y-%m-%d;%H%M%S")
+    except ValueError:
+        raise UnknownFile(f"{name}: ik kan de datum en het uur '{row['DateTime']}' niet lezen. Kies in de Flex "
+                          "Query als Date/Time Format yyyy-MM-dd en als Time Format HHmmss met ; als scheiding "
+                          "(yyyy-MM-dd;HHmmss). De README legt uit hoe.") from None
     quantity = SIDES[row["Buy/Sell"]] * abs(Decimal(row["Quantity"]))
     return Trade(instrument=instrument.key, date=moment.date(), at=moment.time(), quantity=quantity,
                  price=Decimal(row["TradePrice"]))

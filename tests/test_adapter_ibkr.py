@@ -124,6 +124,12 @@ def test_ibkr_names_trades_that_are_not_at_execution_level():
         read_file("ibkr.csv", content)
 
 
+def test_ibkr_names_a_date_time_format_it_cannot_read():
+    content = ibkr_csv([ibkr_trade("20260102;093005", "BUY", "5", "100")])
+    with pytest.raises(UnknownFile, match=r"ibkr.csv.*20260102;093005.*yyyy-MM-dd;HHmmss.*README"):
+        read_file("ibkr.csv", content)
+
+
 def test_ibkr_counts_a_section_with_only_begin_and_end_as_present():
     lines = ibkr_csv([ibkr_trade("2026-01-02", "BUY", "5", "100")]).decode().splitlines()
     content = "\n".join(line for line in lines if not line.startswith('"HEADER","POST"')).encode()
