@@ -25,6 +25,7 @@ def read(upload: Upload) -> list[Account]:
         raise UnknownFile(f"{upload.name}: de Trades in deze Flex Query staan niet op uitvoeringsniveau. "
                           "Vink bij Trades het niveau Uitvoeringen (Executions) aan; de README legt uit hoe.")
     accounts: dict[str, Account] = {}
+    orders: defaultdict[tuple[str, str], list[Trade]] = defaultdict(list)  # (rekening, order) -> uitvoeringen
     for row in sections["POST"]:
         # Lot-regels zijn een uitsplitsing van de samenvatting: ze zouden de positie dubbel tellen.
         if row.get("LevelOfDetail", "SUMMARY") != "SUMMARY":
@@ -43,7 +44,9 @@ def read(upload: Upload) -> list[Account]:
         account = _account(accounts, row)
         instrument = _instrument(account, row)
         account.holdings.setdefault(instrument.key, Decimal(0))  # geen open positie: alles verkocht
-        account.trades.append(_trade(row, instrument))
+        orders[account.id, row["IBOrderID"]].append(_trade(row, instrument))
+    for (account_id, _), executions in orders.items():
+        accounts[account_id].trades.append(_merge(executions))
     if len(accounts) > 1:
         for account in accounts.values():
             account.label = f"{account.label} {account.id}"
@@ -79,3 +82,11 @@ def _trade(row: dict[str, str], instrument: Instrument) -> Trade:
     quantity = SIDES[row["Buy/Sell"]] * abs(Decimal(row["Quantity"]))
     return Trade(instrument=instrument.key, date=moment.date(), at=moment.time(), quantity=quantity,
                  price=Decimal(row["TradePrice"]))
+
+
+def _merge(executions: list[Trade]) -> Trade:
+    """Alle uitvoeringen van één order zijn samen één verrichting (rn. 145)."""
+    first = min(executions, key=lambda t: (t.date, t.at))
+    quantity = sum(t.quantity for t in executions)
+    price = sum(t.quantity * t.price for t in executions) / quantity
+    return first.model_copy(update={"quantity": quantity, "price": price})

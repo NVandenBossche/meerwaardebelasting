@@ -58,6 +58,17 @@ def test_ibkr_counts_only_execution_rows():
     assert [(t.quantity, t.price) for t in account.trades] == [(D(10), D("101.25"))]
 
 
+def test_ibkr_counts_one_order_as_one_trade():
+    [account] = read_file("ibkr.csv", ibkr_csv([
+        ibkr_trade("2026-03-02;153000", "SELL", "1", "112", IBOrderID="7"),
+        ibkr_trade("2026-03-02;152958", "SELL", "3", "108", IBOrderID="7"),
+        ibkr_trade("2026-03-02;160000", "SELL", "2", "110", IBOrderID="8"),
+    ]))
+    assert [(t.date, t.at, t.quantity, t.price) for t in account.trades] == [
+        (date(2026, 3, 2), time(15, 29, 58), D(-4), D(109)),
+        (date(2026, 3, 2), time(16), D(-2), D(110))]
+
+
 def test_ibkr_counts_only_summary_rows_of_the_open_positions():
     [account] = read_file("ibkr.csv", ibkr_csv(positions=[
         ibkr_position("5", LevelOfDetail="LOT"), ibkr_position("7", LevelOfDetail="LOT"),
