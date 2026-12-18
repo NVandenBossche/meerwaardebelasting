@@ -4,7 +4,7 @@ from decimal import Decimal as D
 
 import pytest
 from fakes import ibkr_csv, ibkr_position, ibkr_trade
-from meerwaarde.adapters import UnknownFile, read_file
+from meerwaarde.adapters import NotNeeded, UnknownFile, read_file
 
 
 def test_ibkr_reads_eur_executions_without_costs():
@@ -96,6 +96,14 @@ def test_ibkr_names_every_missing_section():
 def test_ibkr_accepts_sections_without_data():
     [account] = read_file("ibkr.csv", ibkr_csv([ibkr_trade("2026-01-02", "BUY", "5", "100")]))
     assert account.holdings == {"IE00TEST0001": D(0)}
+
+
+def test_ibkr_activity_statement_is_not_needed():
+    content = ('Statement,Header,Field Name,Field Value\n'
+               'Statement,Data,BrokerName,Interactive Brokers\n'
+               'Statement,Data,Title,Activity Statement\n').encode("utf-8-sig")
+    with pytest.raises(NotNeeded, match="activiteit.csv.*Flex Query"):
+        read_file("activiteit.csv", content)
 
 
 def test_ibkr_counts_only_summary_rows_of_the_open_positions():

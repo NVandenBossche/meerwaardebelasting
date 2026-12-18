@@ -10,17 +10,25 @@ from datetime import datetime
 from decimal import Decimal
 
 from ..models import Account, Instrument, Trade
-from .base import UnknownFile, Upload
+from .base import NotNeeded, UnknownFile, Upload
 
 SIDES = {"BUY": 1, "SELL": -1}
 REQUIRED = {"POST": "Open Positions", "TRNT": "Trades", "RATE": "Conversion Rates"}
 
 
 def matches(upload: Upload) -> bool:
-    return upload.text.lstrip('"').startswith("BOF") and "ClientAccountID" in upload.text
+    flex_query = upload.text.lstrip('"').startswith("BOF") and "ClientAccountID" in upload.text
+    return flex_query or _is_activity_statement(upload)
+
+
+def _is_activity_statement(upload: Upload) -> bool:
+    return upload.text.startswith("Statement,Header")
 
 
 def read(upload: Upload) -> list[Account]:
+    if _is_activity_statement(upload):
+        raise NotNeeded(f"{upload.name}: dit Activity Statement is niet nodig. Download in de plaats de "
+                        "Activity Flex Query in csv; in de README staat hoe.")
     sections = _sections(upload.content.decode("utf-8-sig"))
     if missing := [label for code, label in REQUIRED.items() if code not in sections]:
         raise UnknownFile(f"{upload.name}: in deze Flex Query ontbreekt: {', '.join(missing)}. "
