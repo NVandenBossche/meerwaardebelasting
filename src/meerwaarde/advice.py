@@ -124,7 +124,8 @@ def _stock_tax(orders: list[Order], accounts: dict[str, OwnedAccount], request: 
     rows = [{"account_label": _title(accounts[o.account]), "name": accounts[o.account].instruments[o.instrument].name,
              "amount": o.amount, "rate": _tob(o.instrument, request.prices[o.instrument], request.accounts)[0],
              "sale": o.tob, "rebuy": o.tob, "total": 2 * o.tob, "platform": accounts[o.account].platform,
-             "withheld": accounts[o.account].platform in tob.WITHHELD_BY} for o in orders]
+             "withheld": accounts[o.account].platform in tob.WITHHELD_BY,
+             "check": accounts[o.account].platform not in tob.WITHHELD_BY | tob.NOT_WITHHELD_BY} for o in orders]
     return {"rows": rows, "to_declare": sum((r["total"] for r in rows if not r["withheld"]), Decimal(0)),
             "deadline": tob.deadline(today)}
 
