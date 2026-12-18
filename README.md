@@ -132,6 +132,7 @@ Het resultaat wordt daarna exact herrekend buiten de solver. Een plan dat slecht
 vergelijken de solver met een berekening die alle combinaties probeert.
 
 De kans (75%), de koersmarge (0,5%), de spread (0,05%) en de kosten per order zijn schattingen. Je past ze aan op de pagina.
+Bij Saxo België komt daar 0,25% wisselkosten per order bij voor effecten in een andere munt dan de euro.
 
 ## De regels en hun bron
 

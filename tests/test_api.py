@@ -191,6 +191,16 @@ def test_a_fund_is_recognised_by_its_issuer_when_the_name_omits_etf(client):
     assert advise(client, [account], PRICES)["positions"][0]["tob"] == "0.0035"
 
 
+def test_saxo_belgium_adds_a_currency_fee_outside_the_euro(client):
+    def costs(currency):
+        account = degiro_case(client) | {"platform": "Saxo BE", "fixed_fee": "0", "percent_fee": "0"}
+        account["instruments"][KEY]["currency"] = currency
+        [order] = advise(client, [account], {KEY: {**PRICES[KEY], "tob": "0"}}, settings=EXACT)["orders"]
+        return float(order["costs"]) / float(order["amount"])
+    assert costs("EUR") == 0
+    assert costs("USD") == pytest.approx(2 * 0.0025)  # verkopen en terugkopen
+
+
 def test_headline_rounds_to_whole_euros(client):
     summary = advise(client, [degiro_case(client)], PRICES)["summary"]
     assert summary.startswith("€ 10.000 winst belastingvrij vastklikken kost")  # een berekening, geen opdracht

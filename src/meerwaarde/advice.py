@@ -19,7 +19,9 @@ DEFAULT_FEES = {
     "Saxo BE": (Decimal("2.00"), Decimal("0.0008")),
     "Saxo NL": (Decimal(0), Decimal("0.0005")),
 }
+CURRENCY_FEE = {"Saxo BE": Decimal("0.0025")}  # wisselkosten per order buiten de euro; komt boven op de kosten hierboven
 FOREIGN = ("DEGIRO", "BUX", "Saxo NL")
+
 
 class OwnedAccount(Account):
     ownership: Ownership = Ownership.COMMON
@@ -62,11 +64,13 @@ def advise(request: Request, today: date | None = None) -> dict:
         for key, lots in ledger.lots.items():
             price = request.prices.get(key, Price())
             if lots and price.now:
+                abroad = account.instruments[key].currency != "EUR"
+                exchange = CURRENCY_FEE.get(account.platform, Decimal(0)) if abroad else Decimal(0)
                 candidates.append(Candidate(
                     account.id, key, account.ownership, price.now, lots,
                     _tob(key, price, request.accounts)[0],
                     fixed if account.fixed_fee is None else account.fixed_fee,
-                    percent if account.percent_fee is None else account.percent_fee))
+                    (percent if account.percent_fee is None else account.percent_fee) + exchange))
         realised += [(account.ownership, sale.gain) for sale in ledger.sales]
 
     settings = Settings(request.settings.likelihood, request.settings.margin, request.settings.spread,
