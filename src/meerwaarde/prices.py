@@ -3,6 +3,7 @@
 Yahoo is geen officiële bron: de webpagina toont waar een koers vandaan komt en laat je hem aanpassen.
 De koersen zijn al omgerekend naar het huidige aantal stuks, dus na eventuele splits.
 """
+from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from statistics import median
@@ -60,14 +61,18 @@ def _deviates(price: Decimal | None, known: KnownPrice | None, splits: list[Spli
     return abs(price - reference) > reference * MAX_DEVIATION
 
 
-def _candidates(instrument: Instrument, client: httpx.Client) -> list[str]:
+def _candidates(instrument: Instrument, client: httpx.Client) -> Iterator[str]:
     ticker, _, exchange = (instrument.symbol or "").partition(":")
-    if exchange in SUFFIX:
-        return [ticker + SUFFIX[exchange]]
+    suffix = SUFFIX.get(exchange)
+    if suffix is not None:
+        yield ticker + suffix
     data = _get(client, "/v1/finance/search", {"q": instrument.isin or instrument.name})
     found = [q["symbol"] for q in (data or {}).get("quotes", []) if "symbol" in q]
-    in_euro = [symbol.split(".")[0] + suffix for symbol in found[:1] if "." in symbol for suffix in EURO_LISTINGS]
-    return list(dict.fromkeys([s for s in in_euro if s in found] + in_euro + found))
+    if suffix is not None:  # het platform schrijft de beurscode soms anders, bv. VBIb voor VBI-B
+        yield from sorted(found, key=lambda symbol: symbol[len(symbol.split(".")[0]):] != suffix)
+        return
+    in_euro = [symbol.split(".")[0] + ending for symbol in found[:1] if "." in symbol for ending in EURO_LISTINGS]
+    yield from dict.fromkeys([s for s in in_euro if s in found] + in_euro + found)
 
 
 def _quote(symbol: str, client: httpx.Client) -> Quote | None:

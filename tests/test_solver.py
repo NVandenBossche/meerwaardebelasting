@@ -1,6 +1,6 @@
 from datetime import date
 from decimal import Decimal as D
-from itertools import product
+from itertools import permutations, product
 
 import pytest
 
@@ -71,6 +71,13 @@ def test_keeping_next_years_supplement_can_beat_a_small_harvest():
     # 900 euro winst per persoon bespaart 180 euro maar kost 180 euro aan extra vrijstelling plus kosten
     plan = optimise([candidate([(180, 10)], 20)], realised=[], settings=FREE)
     assert plan.orders == []
+
+
+def test_equal_accounts_always_give_the_same_order():
+    # hetzelfde fonds met dezelfde winst per stuk op drie rekeningen: kies altijd de grootste positie
+    equal = [candidate([(size, 10)], 20, name) for name, size in (("klein", 2500), ("groot", 9000), ("midden", 4000))]
+    plans = [optimise(list(order), realised=[], settings=FREE) for order in permutations(equal)]
+    assert [sold(plan) for plan in plans] == [{("groot", "X"): 2000}] * 6
 
 
 def test_fixed_fee_avoids_useless_second_order():

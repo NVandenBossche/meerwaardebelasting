@@ -19,7 +19,7 @@ MONTHS = {m: i for i, m in enumerate(
     ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"], 1)}
 TITLE = re.compile(r"^(Posities|Transacties|Gesloten posities)\s*-\s*(.+?)\s*\((\d+/\w+)\)", re.M)
 ISIN = re.compile(r"\(ISIN:\s*([A-Z]{2}[A-Z0-9]{9}\d)\s*\)")
-IGNORED = ("dividend", "lending", "coupon", "service fee", "storting", "opname", "overige gebeurtenis", "rente")
+IGNORED = ("dividend", "lending", "coupon", "servicefee", "storting", "opname", "overigegebeurtenis", "rente")
 
 
 def matches(upload: Upload) -> bool:
@@ -44,10 +44,10 @@ def read(upload: Upload) -> list[Account]:
 
 def _rows(page) -> list[list[str]]:
     """Alle tabelrijen van een pagina; elke rij is een lijst met de tekst per cel."""
-    lines = defaultdict(list)
+    lines = defaultdict(set)  # op een vervolgpagina staat de bovenste lijn er dubbel
     for rect in page.rects:
         if rect["height"] < 2.5 and rect["width"] > 3 and rect["x0"] > 20:
-            lines[round(rect["top"])].append((rect["x0"], rect["x1"]))
+            lines[round(rect["top"])].add((round(rect["x0"]), round(rect["x1"])))
     tops = sorted(top for top, cells in lines.items() if len(cells) >= 10)
     words = page.extract_words(x_tolerance=1)
     rows = []
@@ -87,9 +87,13 @@ def _account(account_id, label, branch, positions, transactions) -> Account:
     keys: dict[str, str] = {}  # genormaliseerde naam -> sleutel
     received: dict[str, list] = defaultdict(list)
 
+    totals, read = [], Decimal(0)
     for row in positions:
+        if len(row) == 12 and row[0] == "Totaal" and row[11] != "-":
+            totals.append(number(row[11]))
         if len(row) != 12 or not (opened := _date(row[4])):
             continue
+        read += number(row[11])
         name = re.sub(r"\s+", " ", ISIN.sub("", row[0]).replace("*", "")).strip()
         isin = found[1] if (found := ISIN.search(row[0])) else None
         key = keys.setdefault(_normal(name), isin or _normal(name))
@@ -99,12 +103,16 @@ def _account(account_id, label, branch, positions, transactions) -> Account:
         account.holdings[key] = account.holdings.get(key, Decimal(0)) + quantity
         account.last_prices[key] = number(row[8]) * fx
         received[key].append((opened, number(row[7]) * fx, "*" in row[0]))
+    if totals and abs(sum(totals) - read) > 1:
+        _warn(account, f"Volgens het rapport zijn je posities samen € {sum(totals):.0f} waard, maar ik lees er voor € {read:.0f}. "
+                       "Kijk na welke positie ontbreekt; de berekening klopt anders niet.")
 
-    expired = []
+    expired, reinvested = [], defaultdict(list)
     for row in transactions:
         if len(row) != 15 or not (day := _date(row[0])) or row[3] in ("Kas", "Cash"):
             continue
         name, kind = row[4], row[6]
+        compact = kind.lower().replace(" ", "")  # Saxo breekt lange woorden af: "Aandelensplitsin g"
         key = keys.setdefault(_normal(name), _normal(name))
         instrument = account.instruments.setdefault(key, Instrument(key=key, name=name, currency=row[5]))
         instrument.tob = instrument.tob or _tob(row, branch)
@@ -112,11 +120,16 @@ def _account(account_id, label, branch, positions, transactions) -> Account:
             account.trades.append(Trade(instrument=key, date=day, quantity=number(row[8]), price=_price(row)))
         elif kind.startswith("Aflossing"):
             expired.append((key, day, number(row[12])))
-        elif kind.startswith("Stock split"):
+        elif compact.startswith(("stocksplit", "aandelensplitsing")):
             account.split_dates[key] = day
+        elif compact.startswith("herbeleggingsdividend"):
+            reinvested[key].append(day)
+        elif compact.startswith("kapitaaluitkering"):
+            _warn(account, f"{name}: er was een kapitaaluitkering. De circulaire zegt niet of die je aankoopprijs verlaagt. "
+                           "Ik reken daar niet mee.")
         elif kind.startswith("Afsplitsing"):
             _warn(account, f"{name}: er was een afsplitsing. Kijk de aankoopprijs zelf na.")
-        elif not any(word in kind.lower() for word in IGNORED):
+        elif not any(word in compact for word in IGNORED):
             _warn(account, f"{name}: onbekende verrichting '{kind}' op {day:%d/%m/%Y}. Kijk die zelf na.")
 
     account.trades.reverse()  # het rapport begint met de nieuwste verrichting en toont geen uur
@@ -132,7 +145,10 @@ def _account(account_id, label, branch, positions, transactions) -> Account:
             _warn(account, f"{account.instruments[key].name}: afgelopen op {day:%d/%m/%Y}, maar de aankoop "
                            "staat niet in het rapport. Deze verrichting telt niet mee.")
 
-    _add_received_units(account, received)
+    for key, days in reinvested.items():
+        _warn(account, f"{account.instruments[key].name}: op {', '.join(f'{day:%d/%m/%Y}' for day in sorted(days))} werd dividend "
+                       "herbelegd in extra stukken. Het rapport toont niet hoeveel, dus ik tel ze bij de stukken van vóór 2026.")
+    _add_received_units(account, received, reinvested)
     return account
 
 
@@ -147,14 +163,18 @@ def _price(row) -> Decimal:
     return total / abs(quantity)
 
 
-def _add_received_units(account: Account, received) -> None:
-    """Stukken die in 2026 binnenkwamen zonder aankoop, bv. na een afsplitsing."""
+def _add_received_units(account: Account, received, reinvested) -> None:
+    """Stukken die in 2026 binnenkwamen zonder aankoop, bv. na een afsplitsing.
+
+    Koop je bij, dan geeft Saxo de hele positie soms de datum van die aankoop. Dan zijn het oude stukken.
+    """
     for key, lots in received.items():
         if key in account.split_dates:
             continue  # de extra stukken komen uit de splitsing
         bought = sum((t.quantity for t in account.trades if t.instrument == key), Decimal(0))
         missing = account.holdings[key] - bought
-        if missing > 0 and all(opened.year >= 2026 and not merged for opened, _, merged in lots):
+        grown = {t.date for t in account.trades if t.instrument == key and t.quantity > 0} | set(reinvested[key])
+        if missing > 0 and all(opened.year >= 2026 and not merged and opened not in grown for opened, _, merged in lots):
             opened, price, _ = lots[0]
             account.trades.append(Trade(instrument=key, date=opened, quantity=missing, price=price,
                                         note="ontvangen zonder aankoop"))

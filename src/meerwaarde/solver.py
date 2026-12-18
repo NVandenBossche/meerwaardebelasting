@@ -134,6 +134,9 @@ def _solve(candidates, realised, settings, year) -> tuple[list[int], bool]:
     largest = money(sum((sum(l.quantity for l in c.lots) * c.price for c in candidates), Decimal(0))
                     + sum((abs(g) for _, g in realised), Decimal(0)) + year.exemption)
     quantities = []
+    # Zijn rekeningen gelijkwaardig, kies dan altijd de grootste positie (verschil: 0,0001 euro). Zo geeft dezelfde
+    # invoer altijd hetzelfde plan.
+    by_size = sorted(candidates, key=lambda c: (-c.price * sum(lot.quantity for lot in c.lots), c.account, c.instrument))
 
     for index, c in enumerate(candidates):
         higher = c.price * (1 + settings.margin)
@@ -158,7 +161,8 @@ def _solve(candidates, realised, settings, year) -> tuple[list[int], bool]:
                     stressed[person].append(part * money(worst * share))
             objective.append(future * part * money(locked))
         variable = 2 * c.price * (c.percent_fee + settings.spread)
-        objective.append(-WEIGHT * (sum(sold) * money(variable) + used * money(2 * c.fixed_fee + settings.effort)
+        per_order = money(2 * c.fixed_fee + settings.effort) + by_size.index(c)
+        objective.append(-WEIGHT * (sum(sold) * money(variable) + used * per_order
                                     + _stock_tax(model, sum(sold), sum(size for size, _ in units), c, money)))
         quantities.append(sold)
 

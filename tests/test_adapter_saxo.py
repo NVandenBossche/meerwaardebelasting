@@ -12,8 +12,8 @@ WORLD = ("Voorbeeld Wereld\nUCITS ETF", "IE00TEST0001", "VBLD:xpar", "EUR", "02-
 ID = "11111/2222222EUR"
 
 
-def read(positions=(), transactions=(), branch="BE"):
-    [account] = read_file("rapport.pdf", saxo_pdf("Spaarpot", ID, positions, transactions, branch))
+def read(positions=(), transactions=(), branch="BE", **layout):
+    [account] = read_file("rapport.pdf", saxo_pdf("Spaarpot", ID, positions, transactions, branch, **layout))
     return account
 
 
@@ -32,6 +32,19 @@ def test_holdings_come_from_the_positions():
     assert account.holdings == {"IE00TEST0001": D("1250.5")}
     assert account.instruments["IE00TEST0001"].name == "Voorbeeld Wereld UCITS ETF"
     assert account.instruments["IE00TEST0001"].symbol == "VBLD:xpar"
+
+
+def test_the_first_position_on_every_page_is_read():
+    positions = [(f"Voorbeeld {n}", f"US00TEST000{n}", f"VB{n}:xnys", "EUR", "15-mrt-2022", "10", "1,0000", "10,00", "20,00")
+                 for n in range(1, 6)]
+    account = read(positions, per_page=2)
+    assert list(account.holdings) == [f"US00TEST000{n}" for n in range(1, 6)]
+    assert account.warnings == []
+
+
+def test_a_total_that_does_not_match_the_positions_is_reported():
+    [warning] = read([WORLD], total=3).warnings
+    assert "€ 3" in warning and "€ 1" in warning
 
 
 def test_report_price_is_kept_as_fallback_in_euro():
@@ -75,9 +88,11 @@ def test_expired_turbo_counts_as_a_sale_of_the_whole_position():
     assert any("100 stuks" in w and "vóór 2026" in w for w in account.warnings)  # het rapport toont het aantal niet
 
 
-def test_split_is_reported_because_the_ratio_is_missing():
-    split = ("23-feb-2026", "ETF", "Voorbeeld Wereld\nUCITS ETF", "EUR", "Stock split", "-", "0,000", "-", "0,00", "0")
-    assert read([WORLD], [split]).split_dates == {"IE00TEST0001": date(2026, 2, 23)}
+@pytest.mark.parametrize("label", ["Stock split", "Aandelensplitsin\ng"])  # Saxo breekt lange woorden af
+def test_split_is_reported_because_the_ratio_is_missing(label):
+    split = ("23-feb-2026", "ETF", "Voorbeeld Wereld\nUCITS ETF", "EUR", label, "-", "0,000", "-", "0,00", "0")
+    account = read([WORLD], [split])
+    assert (account.split_dates, account.warnings) == ({"IE00TEST0001": date(2026, 2, 23)}, [])
 
 
 def test_units_from_a_split_are_not_seen_as_received_units():
@@ -96,6 +111,22 @@ def test_units_received_from_a_spin_off_are_not_seen_as_old_holdings():
     [trade] = account.trades
     assert (trade.quantity, trade.price, trade.date) == (D(3), D(36), date(2026, 8, 10))
     assert any("Dochter Inc." in w for w in account.warnings)
+
+
+def test_an_old_position_that_grew_this_year_is_not_seen_as_received_units():
+    # Saxo geeft de hele positie dan de datum van de laatste aankoop, met een gemiddelde openingskoers
+    share = ("Voorbeeld NV", "BE00TEST0001", "VBN:xbru", "EUR", "10-aug-2026", "100", "1,0000", "20,0000", "40,0000")
+    account = read([share], [buy("Voorbeeld NV", "10", "38,000", "-380,00", product="Aandelen")])
+    assert ([t.quantity for t in account.trades], account.warnings) == ([10], [])
+
+
+def test_units_from_a_reinvested_dividend_are_reported():
+    share = ("Voorbeeld NV", "BE00TEST0001", "VBN:xbru", "EUR", "10-aug-2026", "100", "1,0000", "20,0000", "40,0000")
+    dividend = ("10-aug-2026", "Aandelen", "Voorbeeld NV", "EUR", "Herbeleggingsdi\nvidend", "-", "0,000", "1,0000", "2,00", "0")
+    account = read([share], [dividend])
+    assert account.trades == []
+    [warning] = account.warnings
+    assert "Voorbeeld NV" in warning and "dividend" in warning
 
 
 def test_dividends_and_cash_are_ignored():
