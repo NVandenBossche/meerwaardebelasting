@@ -13,6 +13,7 @@ from ..models import Account, Instrument, Trade
 from .base import UnknownFile, Upload
 
 SIDES = {"BUY": 1, "SELL": -1}
+REQUIRED = {"POST": "Open Positions", "TRNT": "Trades", "RATE": "Conversion Rates"}
 
 
 def matches(upload: Upload) -> bool:
@@ -21,6 +22,9 @@ def matches(upload: Upload) -> bool:
 
 def read(upload: Upload) -> list[Account]:
     sections = _sections(upload.content.decode("utf-8-sig"))
+    if missing := [label for code, label in REQUIRED.items() if code not in sections]:
+        raise UnknownFile(f"{upload.name}: in deze Flex Query ontbreekt: {', '.join(missing)}. "
+                          "Kijk in de README welke secties je moet aanvinken.")
     if sections["TRNT"] and all(row.get("LevelOfDetail", "EXECUTION") != "EXECUTION" for row in sections["TRNT"]):
         raise UnknownFile(f"{upload.name}: de Trades in deze Flex Query staan niet op uitvoeringsniveau. "
                           "Vink bij Trades het niveau Uitvoeringen (Executions) aan; de README legt uit hoe.")
@@ -60,8 +64,10 @@ def _sections(text: str) -> defaultdict[str, list[dict[str, str]]]:
     columns: dict[str, list[str]] = {}
     sections: defaultdict[str, list] = defaultdict(list)
     for row in csv.reader(io.StringIO(text)):
-        if row and row[0] == "HEADER":
-            columns[row[1]] = row[2:]
+        if row and row[0] in ("BOS", "HEADER"):
+            if row[0] == "HEADER":
+                columns[row[1]] = row[2:]
+            sections.setdefault(row[1], [])  # een sectie zonder HEADER- of DATA-regels is er ook
         elif row and row[0] == "DATA":
             sections[row[1]].append(dict(zip(columns[row[1]], row[2:])))
     return sections

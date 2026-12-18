@@ -63,13 +63,16 @@ def ibkr_position(quantity, price="100", isin="IE00TEST0001", name="TESTFONDS WE
         "ReportDate": "2026-12-16", "Quantity": quantity, "MarkPrice": price, "LevelOfDetail": "SUMMARY", **columns})
 
 
-def ibkr_csv(trades=(), positions=(), rates=(), base="USD", extra_sections=False, position_level=True) -> bytes:
+def ibkr_csv(trades=(), positions=(), rates=(), base="USD", extra_sections=False, without=(),
+             position_level=True) -> bytes:
     """Activity Flex Query met header- en trailerrecords. rates: (datum, munt, koers naar de basismunt)"""
     out = io.StringIO()
     writer = csv.writer(out, quoting=csv.QUOTE_ALL)
     accounts = list(dict.fromkeys(row["ClientAccountID"] for row in [*positions, *trades]))
 
     def section(code, label, columns, rows):
+        if code in without:
+            return
         writer.writerow(["BOS", code, label])
         writer.writerow(["HEADER", code, *columns])
         for number, row in enumerate(rows):

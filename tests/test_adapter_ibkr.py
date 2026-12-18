@@ -79,6 +79,25 @@ def test_ibkr_orders_trades_by_date_and_time():
         (date(2026, 1, 2), time(9, 30)), (date(2026, 1, 2), time(16)), (date(2026, 5, 11), time(10))]
 
 
+@pytest.mark.parametrize("code, section", [
+    ("POST", "Open Positions"), ("TRNT", "Trades"), ("RATE", "Conversion Rates")])
+def test_ibkr_names_a_missing_section(code, section):
+    content = ibkr_csv([ibkr_trade("2026-01-02", "BUY", "5", "100")], [ibkr_position("5")], without=[code])
+    with pytest.raises(UnknownFile, match=f"ibkr.csv.*ontbreekt: {section}\\. .*README"):
+        read_file("ibkr.csv", content)
+
+
+def test_ibkr_names_every_missing_section():
+    content = ibkr_csv([ibkr_trade("2026-01-02", "BUY", "5", "100")], without=["POST", "RATE"])
+    with pytest.raises(UnknownFile, match="ontbreekt: Open Positions, Conversion Rates\\."):
+        read_file("ibkr.csv", content)
+
+
+def test_ibkr_accepts_sections_without_data():
+    [account] = read_file("ibkr.csv", ibkr_csv([ibkr_trade("2026-01-02", "BUY", "5", "100")]))
+    assert account.holdings == {"IE00TEST0001": D(0)}
+
+
 def test_ibkr_counts_only_summary_rows_of_the_open_positions():
     [account] = read_file("ibkr.csv", ibkr_csv(positions=[
         ibkr_position("5", LevelOfDetail="LOT"), ibkr_position("7", LevelOfDetail="LOT"),
@@ -95,3 +114,10 @@ def test_ibkr_names_trades_that_are_not_at_execution_level():
     content = ibkr_csv([ibkr_trade("2026-01-02", "BUY", "5", "100", LevelOfDetail="ORDER")])
     with pytest.raises(UnknownFile, match="ibkr.csv.*Uitvoeringen.*Executions.*README"):
         read_file("ibkr.csv", content)
+
+
+def test_ibkr_counts_a_section_with_only_begin_and_end_as_present():
+    lines = ibkr_csv([ibkr_trade("2026-01-02", "BUY", "5", "100")]).decode().splitlines()
+    content = "\n".join(line for line in lines if not line.startswith('"HEADER","POST"')).encode()
+    [account] = read_file("ibkr.csv", content)
+    assert account.holdings == {"IE00TEST0001": D(0)}
