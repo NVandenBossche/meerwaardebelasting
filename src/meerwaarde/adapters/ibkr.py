@@ -61,6 +61,7 @@ def _read(upload: Upload) -> list[Account]:
             continue
         key = _instrument(account, row).key
         account.holdings[key] = account.holdings.get(key, Decimal(0)) + Decimal(row["Quantity"])
+        account.last_prices[key] = _euro(row["MarkPrice"], row, date.fromisoformat(row["ReportDate"]), rates)
     for row in sections["TRNT"]:
         # Een query kan ook order- of samenvattingsregels hebben: die zouden dubbel tellen.
         if row.get("LevelOfDetail", "EXECUTION") != "EXECUTION":

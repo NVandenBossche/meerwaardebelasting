@@ -115,6 +115,14 @@ def test_ibkr_warns_when_the_rate_comes_from_a_later_date():
         "Kijk die verrichting na."]
 
 
+def test_ibkr_passes_its_latest_prices_on_in_euro():
+    [account] = read_file("ibkr.csv", ibkr_csv(
+        positions=[ibkr_position("5", "110", CurrencyPrimary="USD", FXRateToBase="1"),
+                   ibkr_position("2", "101.25", isin="IE00TEST0002", name="EUROFONDS")],
+        rates=[("2026-12-16", "EUR", "1.1")]))
+    assert account.last_prices == {"IE00TEST0001": D(100), "IE00TEST0002": D("101.25")}
+
+
 @pytest.mark.parametrize("code, section", [
     ("POST", "Open Positions"), ("TRNT", "Trades"), ("RATE", "Conversion Rates")])
 def test_ibkr_names_a_missing_section(code, section):
@@ -244,4 +252,10 @@ def test_ibkr_reads_a_file_with_only_cash_rows():
 def test_ibkr_names_a_missing_eur_conversion_rate(rates):
     content = ibkr_csv(trades=[ibkr_trade("2026-03-02", "BUY", "5", "110", CurrencyPrimary="USD")], rates=rates)
     with pytest.raises(UnknownFile, match="ibkr.csv.*wisselkoers naar EUR.*Conversion Rates.*README"):
+        read_file("ibkr.csv", content)
+
+
+def test_ibkr_names_a_missing_eur_conversion_rate_for_a_position():
+    content = ibkr_csv(positions=[ibkr_position("5", CurrencyPrimary="USD")])
+    with pytest.raises(UnknownFile, match="ibkr.csv.*wisselkoers naar EUR"):
         read_file("ibkr.csv", content)
