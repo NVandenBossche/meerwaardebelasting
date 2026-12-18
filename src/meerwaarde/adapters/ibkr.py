@@ -107,7 +107,8 @@ def _euro(price: str, row: dict[str, str], day: date, rates: dict[date, Decimal]
         return Decimal(price)  # niet heen en terug rekenen: de prijs blijft exact
     if not rates:
         raise _NoRate
-    return Decimal(price) * Decimal(row["FXRateToBase"]) / rates[day]
+    known = max(known for known in rates if known <= day)  # IBKR slaat o.a. zaterdagen over
+    return Decimal(price) * Decimal(row["FXRateToBase"]) / rates[known]
 
 
 def _account(accounts: dict[str, Account], row: dict[str, str]) -> Account:

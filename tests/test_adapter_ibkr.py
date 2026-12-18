@@ -87,6 +87,14 @@ def test_ibkr_converts_usd_trades_at_the_eur_rate_of_the_day_and_keeps_eur_price
     assert [t.price for t in account.trades] == [D(100), D("101.25")]
 
 
+def test_ibkr_uses_the_latest_earlier_rate_for_a_day_without_one():
+    [account] = read_file("ibkr.csv", ibkr_csv(
+        trades=[ibkr_trade("2026-03-07", "BUY", "5", "110", CurrencyPrimary="USD", FXRateToBase="1")],
+        rates=[("2026-03-05", "EUR", "1.25"), ("2026-03-06", "EUR", "1.1"), ("2026-03-09", "EUR", "1.3")]))
+    assert [t.price for t in account.trades] == [D(100)]
+    assert account.warnings == []
+
+
 @pytest.mark.parametrize("code, section", [
     ("POST", "Open Positions"), ("TRNT", "Trades"), ("RATE", "Conversion Rates")])
 def test_ibkr_names_a_missing_section(code, section):
