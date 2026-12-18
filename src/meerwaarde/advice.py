@@ -18,6 +18,7 @@ DEFAULT_FEES = {
     "BUX": (Decimal("0.99"), Decimal(0)),
     "Saxo BE": (Decimal("2.00"), Decimal("0.0008")),
     "Saxo NL": (Decimal(0), Decimal("0.0005")),
+    "IBKR": (Decimal("1.25"), Decimal("0.0005")),  # voorlopig: nog na te kijken in de tarievenlijst van IBKR
 }
 CURRENCY_FEE = {"Saxo BE": Decimal("0.0025")}  # wisselkosten per order buiten de euro; komt boven op de kosten hierboven
 FOREIGN = ("DEGIRO", "BUX", "Saxo NL")

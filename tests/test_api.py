@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from ortools.sat.python import cp_model
 
-from fakes import bux_csv, degiro_pdf, saxo_pdf, saxo_portfolio_pdf
+from fakes import bux_csv, degiro_pdf, ibkr_csv, ibkr_position, ibkr_trade, saxo_pdf, saxo_portfolio_pdf
 from meerwaarde.advice import advise as real_advise
 from meerwaarde.prices import Quote
 from meerwaarde.web import app as web
@@ -294,3 +294,9 @@ def test_stock_exchange_tax_to_declare_yourself(client):
     tax = advise(client, [account], PRICES, settings=EXACT)["stock_tax"]
     assert tax["rows"][0]["withheld"] is False
     assert (float(tax["to_declare"]), tax["deadline"]) == (72, "2027-02-26")
+
+
+def test_ibkr_is_offered_a_default_fee_per_order(client):
+    # de waarde zelf is voorlopig; hier telt dat het platform een vaste kost en een percentage heeft
+    result = upload(client, ("ibkr.csv", ibkr_csv([ibkr_trade("2026-05-11", "BUY", "10", "14")], [ibkr_position("10")])))
+    assert len(result["fees"]["IBKR"]) == 2
